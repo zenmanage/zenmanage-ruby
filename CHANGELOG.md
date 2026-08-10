@@ -17,6 +17,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `X-Default-Value` → `X-ZEN-DEFAULT-VALUE`
   - The API still accepts the old header names as legacy aliases, so this is non-breaking.
 
+### Fixed
+
+- `Zenmanage.configure` raised `NameError: uninitialized constant OpenStruct` on any Ruby
+  where `ostruct` wasn't already loaded elsewhere, since the gem never required it directly.
+
 ## [1.0.0] — 2024-01-01
 
 ### Added
