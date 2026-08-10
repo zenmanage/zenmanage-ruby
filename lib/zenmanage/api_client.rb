@@ -102,12 +102,12 @@ module Zenmanage
           headers = base_headers
 
           if context && should_send_context?(context)
-            headers["X-ZENMANAGE-CONTEXT"] = JSON.generate(context.to_h)
+            headers["X-ZEN-CONTEXT"] = JSON.generate(context.to_h)
           end
 
           unless default_value.nil?
             begin
-              headers["X-Default-Value"] = JSON.generate({ flag_key => default_value })
+              headers["X-ZEN-DEFAULT-VALUE"] = JSON.generate({ flag_key => default_value })
             rescue => e
               @logger.debug("Failed to encode usage default value: #{e.message}")
             end
@@ -174,9 +174,9 @@ module Zenmanage
 
     def base_headers
       {
-        "Accept"           => "application/json",
-        "Content-Type"     => "application/json",
-        "X-API-Key"        => @environment_token,
+        "Accept"             => "application/json",
+        "Content-Type"       => "application/json",
+        "X-ZEN-API-KEY"      => @environment_token,
         "X-ZEN-CLIENT-AGENT" => "#{@client_agent}/#{@sdk_version}"
       }
     end

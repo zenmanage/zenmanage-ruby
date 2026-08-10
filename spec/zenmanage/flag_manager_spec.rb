@@ -91,7 +91,7 @@ RSpec.describe Zenmanage::FlagManager do
         usage_stub = stub_request(:post, "#{api_url}/v1/flags/missing/usage").to_return(status: 200, body: "")
         manager.single("missing", true)
         sleep(0.05)
-        expect(usage_stub.with(headers: { "X-Default-Value" => '{"missing":true}' })).to have_been_requested
+        expect(usage_stub.with(headers: { "X-ZEN-Default-Value" => '{"missing":true}' })).to have_been_requested
       end
 
       it "reports usage with the DefaultsCollection value" do
@@ -99,7 +99,7 @@ RSpec.describe Zenmanage::FlagManager do
         defaults = Zenmanage::DefaultsCollection.from_hash("missing" => "fallback")
         manager.with_defaults(defaults).single("missing")
         sleep(0.05)
-        expect(usage_stub.with(headers: { "X-Default-Value" => '{"missing":"fallback"}' })).to have_been_requested
+        expect(usage_stub.with(headers: { "X-ZEN-Default-Value" => '{"missing":"fallback"}' })).to have_been_requested
       end
     end
 
@@ -110,7 +110,7 @@ RSpec.describe Zenmanage::FlagManager do
         usage_stub = stub_request(:post, "#{api_url}/v1/flags/dark-mode/usage").to_return(status: 200, body: "")
         manager.single("dark-mode")
         sleep(0.05)
-        expect(usage_stub.with { |req| !req.headers.key?("X-Default-Value") }).to have_been_requested
+        expect(usage_stub.with { |req| !req.headers.key?("X-ZEN-Default-Value") }).to have_been_requested
       end
     end
   end

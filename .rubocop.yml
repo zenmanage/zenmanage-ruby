@@ -39,7 +39,7 @@ Style/GuardClause:
   Enabled: true
 
 # Allow trailing comma in multi-line literals
-Style/TrailingCommaInArgsList:
+Style/TrailingCommaInArguments:
   EnforcedStyleForMultiline: comma
 
 Style/TrailingCommaInArrayLiteral:
