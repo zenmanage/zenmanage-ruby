@@ -218,4 +218,109 @@ RSpec.describe Zenmanage::FlagManager do
       expect(flag.as_string).to eq("variant")
     end
   end
+
+  describe "percentage rollout evaluation" do
+    # CRC32B("test-salt:user-0") buckets at 34 (in a 50% rollout);
+    # CRC32B("test-salt:user-2") buckets at 98 (not in a 50% rollout).
+    # See spec/zenmanage/rollout_bucket_spec.rb for the source of these vectors.
+    let(:rollout_flag_data) do
+      build_boolean_flag(key: "rollout-flag", enabled: false).merge(
+        "rollout" => {
+          "target"     => {
+            "version"     => "1",
+            "expiredAt"   => nil,
+            "publishedAt" => "2024-01-01T00:00:00Z",
+            "scheduledAt" => nil,
+            "value"       => { "version" => "1", "value" => { "boolean" => true } },
+          },
+          "rules"      => [],
+          "percentage" => 50,
+          "salt"       => "test-salt",
+          "status"     => "active",
+        }
+      )
+    end
+
+    it "uses the rollout target for a context in the bucket" do
+      stub_api_with([rollout_flag_data])
+      ctx  = Zenmanage::Context.new("user", identifier: "user-0")
+      flag = manager.with_context(ctx).single("rollout-flag")
+      expect(flag.enabled?).to be(true)
+    end
+
+    it "uses the original target for a context outside the bucket" do
+      stub_api_with([rollout_flag_data])
+      ctx  = Zenmanage::Context.new("user", identifier: "user-2")
+      flag = manager.with_context(ctx).single("rollout-flag")
+      expect(flag.enabled?).to be(false)
+    end
+  end
+
+  describe "loading rules from cache" do
+    let(:memory_cache) { Zenmanage::Cache::MemoryCache.new }
+
+    subject(:cached_manager) do
+      described_class.new(
+        api_client:  api_client,
+        cache:       memory_cache,
+        rule_engine: engine,
+        cache_ttl:   3600,
+      )
+    end
+
+    it "loads flags from a pre-populated cache without hitting the API" do
+      memory_cache.set(described_class::CACHE_KEY, { "version" => "1", "flags" => [build_boolean_flag(key: "cached-flag")] }.to_json, 3600)
+
+      flags = cached_manager.all
+
+      expect(flags.map(&:key)).to eq(["cached-flag"])
+      expect(WebMock).not_to have_requested(:get, "#{api_url}/v1/flag-json")
+    end
+
+    it "falls back to the API when the cached JSON is malformed" do
+      memory_cache.set(described_class::CACHE_KEY, "not-valid-json", 3600)
+      stub_api_with([build_boolean_flag(key: "from-api")])
+
+      flags = cached_manager.all
+
+      expect(flags.map(&:key)).to eq(["from-api"])
+      expect(WebMock).to have_requested(:get, "#{api_url}/v1/flag-json")
+    end
+
+    it "skips individual flags from the cache that fail to parse" do
+      bad_flag  = build_boolean_flag(key: "bad-flag").merge("rules" => ["not-a-rule-hash"])
+      good_flag = build_boolean_flag(key: "good-flag")
+      memory_cache.set(described_class::CACHE_KEY, { "version" => "1", "flags" => [good_flag, bad_flag] }.to_json, 3600)
+
+      flags = cached_manager.all
+
+      expect(flags.map(&:key)).to eq(["good-flag"])
+    end
+  end
+
+  describe "loading rules from the API" do
+    it "skips individual flags from the API response that fail to parse" do
+      bad_flag  = build_boolean_flag(key: "bad-flag").merge("rules" => ["not-a-rule-hash"])
+      good_flag = build_boolean_flag(key: "good-flag")
+      stub_api_with([good_flag, bad_flag])
+
+      expect(manager.all.map(&:key)).to eq(["good-flag"])
+    end
+  end
+
+  describe "numeric inline defaults" do
+    before { stub_api_with([]) }
+
+    it "builds a number-typed flag from an Integer default" do
+      flag = manager.single("missing-number", 42)
+      expect(flag.type).to eq("number")
+      expect(flag.as_number).to eq(42)
+    end
+
+    it "builds a number-typed flag from a Float default" do
+      flag = manager.single("missing-number", 4.2)
+      expect(flag.type).to eq("number")
+      expect(flag.as_number).to eq(4.2)
+    end
+  end
 end

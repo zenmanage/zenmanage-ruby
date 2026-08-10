@@ -62,6 +62,30 @@ RSpec.describe Zenmanage::ConfigBuilder do
       config = builder.with_logger(logger).build
       expect(config.logger).to be(logger)
     end
+
+    it "sets the SDK version" do
+      config = builder.with_sdk_version("9.9.9").build
+      expect(config.sdk_version).to eq("9.9.9")
+    end
+
+    it "sets the client agent" do
+      config = builder.with_client_agent("custom-agent").build
+      expect(config.client_agent).to eq("custom-agent")
+    end
+  end
+
+  describe "#enable_usage_reporting" do
+    it "enables usage reporting" do
+      config = described_class.create.with_environment_token("srv_token").with_usage_reporting(false).enable_usage_reporting.build
+      expect(config.usage_reporting_enabled?).to be(true)
+    end
+  end
+
+  describe "#disable_usage_reporting" do
+    it "disables usage reporting" do
+      config = described_class.create.with_environment_token("srv_token").disable_usage_reporting.build
+      expect(config.usage_reporting_enabled?).to be(false)
+    end
   end
 
   describe ".from_environment" do
@@ -105,6 +129,40 @@ RSpec.describe Zenmanage::ConfigBuilder do
       ENV["ZENMANAGE_ENABLE_USAGE_REPORTING"] = "false"
       config = described_class.from_environment.build
       expect(config.usage_reporting_enabled?).to be(false)
+    end
+
+    it "enables usage reporting when env var is '1'" do
+      ENV["ZENMANAGE_ENVIRONMENT_TOKEN"] = "srv_token"
+      ENV["ZENMANAGE_ENABLE_USAGE_REPORTING"] = "1"
+      config = described_class.from_environment.build
+      expect(config.usage_reporting_enabled?).to be(true)
+    end
+
+    it "reads ZENMANAGE_CACHE_BACKEND" do
+      ENV["ZENMANAGE_ENVIRONMENT_TOKEN"] = "srv_token"
+      ENV["ZENMANAGE_CACHE_BACKEND"] = "null"
+      config = described_class.from_environment.build
+      expect(config.cache_backend).to eq("null")
+    end
+
+    it "reads ZENMANAGE_CACHE_DIR" do
+      ENV["ZENMANAGE_ENVIRONMENT_TOKEN"] = "srv_token"
+      ENV["ZENMANAGE_CACHE_BACKEND"] = "filesystem"
+      ENV["ZENMANAGE_CACHE_DIR"] = "/tmp/zenmanage-test"
+      config = described_class.from_environment.build
+      expect(config.cache_directory).to eq("/tmp/zenmanage-test")
+    end
+
+    it "ignores a non-numeric ZENMANAGE_CACHE_TTL" do
+      ENV["ZENMANAGE_ENVIRONMENT_TOKEN"] = "srv_token"
+      ENV["ZENMANAGE_CACHE_TTL"] = "not-a-number"
+      config = described_class.from_environment.build
+      expect(config.cache_ttl).to eq(Zenmanage::Configuration::DEFAULT_CACHE_TTL)
+    end
+
+    it "leaves the token unset when ZENMANAGE_ENVIRONMENT_TOKEN is absent" do
+      config = described_class.from_environment
+      expect(config.instance_variable_get(:@environment_token)).to be_nil
     end
   end
 end

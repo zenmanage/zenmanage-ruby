@@ -119,4 +119,109 @@ RSpec.describe Zenmanage::Flag do
       expect(copy.enabled?).to eq(original.enabled?)
     end
   end
+
+  describe "#to_s" do
+    it "returns the flag key" do
+      flag = described_class.from_hash(flag_hash(type: "boolean", value_key: "boolean", value: true))
+      expect(flag.to_s).to eq("test-flag")
+    end
+  end
+
+  # Builds a Flag with an arbitrary raw target value, bypassing from_hash's
+  # {type => value} wrapping, to exercise the non-Hash coercion branches.
+  def flag_with_raw(raw)
+    target = Zenmanage::Target.new(value: Zenmanage::RuleValue.new("1", raw))
+    described_class.new(version: "1", type: "boolean", key: "raw-flag", name: "Raw", target: target)
+  end
+
+  describe "coercion fallbacks for an unrecognized Hash value" do
+    it "as_bool falls back to a non-empty string" do
+      flag = flag_with_raw("other" => "text")
+      expect(flag.as_bool).to be(true)
+    end
+
+    it "as_bool falls back to an empty string" do
+      flag = flag_with_raw("other" => "")
+      expect(flag.as_bool).to be(false)
+    end
+
+    it "as_bool falls back to a non-zero number" do
+      flag = flag_with_raw("other" => 5)
+      expect(flag.as_bool).to be(true)
+    end
+
+    it "as_bool falls back to zero" do
+      flag = flag_with_raw("other" => 0)
+      expect(flag.as_bool).to be(false)
+    end
+
+    it "as_bool falls back to a plain boolean coercion" do
+      flag = flag_with_raw("other" => true)
+      expect(flag.as_bool).to be(true)
+    end
+
+    it "as_string falls back to the first value" do
+      flag = flag_with_raw("other" => "abc")
+      expect(flag.as_string).to eq("abc")
+    end
+
+    it "as_number falls back to the boolean value when present" do
+      flag = flag_with_raw("boolean" => true)
+      expect(flag.as_number).to eq(1)
+    end
+
+    it "as_number falls back to the first numeric value" do
+      flag = flag_with_raw("other" => 7)
+      expect(flag.as_number).to eq(7)
+    end
+
+    it "value falls back to the string value" do
+      flag = flag_with_raw("string" => "variant")
+      expect(flag.value).to eq("variant")
+    end
+
+    it "value falls back to the number value" do
+      flag = flag_with_raw("number" => 3)
+      expect(flag.value).to eq(3)
+    end
+
+    it "value falls back to the first value for unrecognized keys" do
+      flag = flag_with_raw("other" => "z")
+      expect(flag.value).to eq("z")
+    end
+  end
+
+  describe "coercion for a non-Hash raw value" do
+    it "as_bool treats a non-empty string as true" do
+      expect(flag_with_raw("plain").as_bool).to be(true)
+    end
+
+    it "as_bool treats an empty string as false" do
+      expect(flag_with_raw("").as_bool).to be(false)
+    end
+
+    it "as_bool treats zero as false" do
+      expect(flag_with_raw(0).as_bool).to be(false)
+    end
+
+    it "as_bool treats a non-zero number as true" do
+      expect(flag_with_raw(1).as_bool).to be(true)
+    end
+
+    it "as_bool coerces any other raw value" do
+      expect(flag_with_raw(true).as_bool).to be(true)
+    end
+
+    it "as_string stringifies a non-Hash raw value" do
+      expect(flag_with_raw(42).as_string).to eq("42")
+    end
+
+    it "as_number returns a numeric raw value directly" do
+      expect(flag_with_raw(42).as_number).to eq(42)
+    end
+
+    it "as_number coerces a non-numeric raw value" do
+      expect(flag_with_raw("3.5").as_number).to eq(3.5)
+    end
+  end
 end
