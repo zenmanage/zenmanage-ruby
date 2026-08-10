@@ -102,7 +102,7 @@ RSpec.describe Zenmanage::ApiClient do
 
     it "sends the correct headers" do
       stub_request(:get, "#{api_url}/v1/flag-json")
-        .with(headers: { "X-API-Key" => token })
+        .with(headers: { "X-ZEN-API-Key" => token })
         .to_return(
           status:  200,
           body:    { "data" => { "cdn" => cdn_url, "path" => cdn_path } }.to_json,
@@ -118,7 +118,7 @@ RSpec.describe Zenmanage::ApiClient do
 
       client.get_rules
       expect(WebMock).to have_requested(:get, "#{api_url}/v1/flag-json")
-        .with(headers: { "X-API-Key" => token })
+        .with(headers: { "X-ZEN-API-Key" => token })
     end
   end
 
@@ -148,7 +148,7 @@ RSpec.describe Zenmanage::ApiClient do
       client.report_usage("new-ui", nil, true)
       sleep(0.05)
 
-      expect(usage_stub.with(headers: { "X-Default-Value" => '{"new-ui":true}' })).to have_been_requested
+      expect(usage_stub.with(headers: { "X-ZEN-Default-Value" => '{"new-ui":true}' })).to have_been_requested
     end
 
     it "sends a non-boolean default value header" do
@@ -158,7 +158,7 @@ RSpec.describe Zenmanage::ApiClient do
       client.report_usage("num-flag", nil, 42)
       sleep(0.05)
 
-      expect(usage_stub.with(headers: { "X-Default-Value" => '{"num-flag":42}' })).to have_been_requested
+      expect(usage_stub.with(headers: { "X-ZEN-Default-Value" => '{"num-flag":42}' })).to have_been_requested
     end
 
     it "omits the default value header when not provided" do
@@ -168,7 +168,7 @@ RSpec.describe Zenmanage::ApiClient do
       client.report_usage("new-ui")
       sleep(0.05)
 
-      expect(usage_stub.with { |req| !req.headers.key?("X-Default-Value") }).to have_been_requested
+      expect(usage_stub.with { |req| !req.headers.key?("X-ZEN-Default-Value") }).to have_been_requested
     end
 
     it "sends both context and default value headers" do
@@ -179,8 +179,8 @@ RSpec.describe Zenmanage::ApiClient do
       sleep(0.05)
 
       expect(usage_stub.with(headers: {
-        "X-Default-Value"    => '{"num-flag":42}',
-        "X-ZENMANAGE-CONTEXT" => /.+/,
+        "X-ZEN-Default-Value" => '{"num-flag":42}',
+        "X-ZEN-Context"       => /.+/,
       })).to have_been_requested
     end
 
@@ -194,7 +194,7 @@ RSpec.describe Zenmanage::ApiClient do
       client.report_usage("new-ui", nil, unserializable)
       sleep(0.05)
 
-      expect(usage_stub.with { |req| !req.headers.key?("X-Default-Value") }).to have_been_requested
+      expect(usage_stub.with { |req| !req.headers.key?("X-ZEN-Default-Value") }).to have_been_requested
     end
   end
 end
