@@ -1,0 +1,107 @@
+{
+  "version": "2024-01-01T00:00:00Z",
+  "flags": [
+    {
+      "version": "1",
+      "type": "boolean",
+      "key": "dark-mode",
+      "name": "Dark Mode",
+      "target": {
+        "version": "1",
+        "expiredAt": null,
+        "publishedAt": "2024-01-01T00:00:00Z",
+        "scheduledAt": null,
+        "value": { "version": "1", "value": { "boolean": true } }
+      },
+      "rules": [
+        {
+          "version": "1",
+          "description": "Enable for beta users",
+          "position": 1,
+          "criteria": [
+            {
+              "selector": "attribute",
+              "selectorSubtype": "plan",
+              "comparer": "equal",
+              "values": [{ "identifier": "beta", "type": "static" }]
+            }
+          ],
+          "value": { "version": "1", "value": { "boolean": true } }
+        }
+      ]
+    },
+    {
+      "version": "1",
+      "type": "string",
+      "key": "checkout-layout",
+      "name": "Checkout Layout",
+      "target": {
+        "version": "1",
+        "expiredAt": null,
+        "publishedAt": "2024-01-01T00:00:00Z",
+        "scheduledAt": null,
+        "value": { "version": "1", "value": { "string": "control" } }
+      },
+      "rules": [
+        {
+          "version": "1",
+          "description": "Show variant to VIP users",
+          "position": 1,
+          "criteria": [
+            {
+              "selector": "attribute",
+              "selectorSubtype": "tier",
+              "comparer": "in",
+              "values": [
+                { "identifier": "gold", "type": "static" },
+                { "identifier": "platinum", "type": "static" }
+              ]
+            }
+          ],
+          "value": { "version": "1", "value": { "string": "variant" } }
+        }
+      ]
+    },
+    {
+      "version": "1",
+      "type": "number",
+      "key": "max-items",
+      "name": "Max Items",
+      "target": {
+        "version": "1",
+        "expiredAt": null,
+        "publishedAt": "2024-01-01T00:00:00Z",
+        "scheduledAt": null,
+        "value": { "version": "1", "value": { "number": 10 } }
+      },
+      "rules": []
+    },
+    {
+      "version": "1",
+      "type": "boolean",
+      "key": "rollout-feature",
+      "name": "Rollout Feature",
+      "target": {
+        "version": "1",
+        "expiredAt": null,
+        "publishedAt": "2024-01-01T00:00:00Z",
+        "scheduledAt": null,
+        "value": { "version": "1", "value": { "boolean": false } }
+      },
+      "rules": [],
+      "rollout": {
+        "target": {
+          "version": "1",
+          "expiredAt": null,
+          "publishedAt": "2024-01-01T00:00:00Z",
+          "scheduledAt": null,
+          "value": { "version": "1", "value": { "boolean": true } }
+        },
+        "rules": [],
+        "percentage": 50,
+        "salt": "test-salt",
+        "status": "active"
+      }
+    }
+  ]
+}

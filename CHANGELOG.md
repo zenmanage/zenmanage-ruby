@@ -1,0 +1,29 @@
+# Changelog
+
+All notable changes to the `zenmanage` Ruby gem are documented in this file.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/)
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+---
+
+## [1.0.0] — 2024-01-01
+
+### Added
+
+- Initial release of the official Zenmanage Ruby SDK.
+- `Zenmanage::Client` — main entry point.
+- `Zenmanage::ConfigBuilder` — fluent builder with environment-variable support.
+- `Zenmanage::FlagManager` — flag fetching, caching, and evaluation.
+- `Zenmanage::RuleEngine` — local rule evaluation supporting `equal`, `in`, `gt`,
+  `gte`, `lt`, `lte`, `isnull`, `contains`, `startswith`, `endswith`, `regex`
+  comparers with negation (`not_` prefix).
+- `Zenmanage::RolloutBucket` — CRC32-based percentage bucketing compatible with
+  the PHP and JavaScript SDKs.
+- `Zenmanage::Context` and `Zenmanage::Attribute` — context and attribute models.
+- `Zenmanage::DefaultsCollection` — fallback default values.
+- Cache backends: `memory` (thread-safe, default), `filesystem` (persisted JSON),
+  `null` (no-op).
+- Rails integration via `Zenmanage::Rails::Railtie`, `Middleware`, and
+  `ControllerHelpers` (`zen_flags` / `feature_enabled?` helpers).
+- No runtime gem dependencies — uses stdlib `Net::HTTP` and `Zlib`.

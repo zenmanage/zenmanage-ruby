@@ -1,0 +1,18 @@
+current directory: /Users/benkubs/code/zenmanage/sdks/zenmanage-ruby/vendor/bundle/ruby/3.4.0/gems/racc-1.8.1/ext/racc/cparse
+/opt/homebrew/opt/ruby@3.4/bin/ruby extconf.rb
+creating Makefile
+
+current directory: /Users/benkubs/code/zenmanage/sdks/zenmanage-ruby/vendor/bundle/ruby/3.4.0/gems/racc-1.8.1/ext/racc/cparse
+make -j9 DESTDIR\= sitearchdir\=./.gem.20260509-98317-dxffjh sitelibdir\=./.gem.20260509-98317-dxffjh clean
+
+current directory: /Users/benkubs/code/zenmanage/sdks/zenmanage-ruby/vendor/bundle/ruby/3.4.0/gems/racc-1.8.1/ext/racc/cparse
+make -j9 DESTDIR\= sitearchdir\=./.gem.20260509-98317-dxffjh sitelibdir\=./.gem.20260509-98317-dxffjh
+compiling cparse.c
+linking shared-object racc/cparse.bundle
+
+current directory: /Users/benkubs/code/zenmanage/sdks/zenmanage-ruby/vendor/bundle/ruby/3.4.0/gems/racc-1.8.1/ext/racc/cparse
+make -j9 DESTDIR\= sitearchdir\=./.gem.20260509-98317-dxffjh sitelibdir\=./.gem.20260509-98317-dxffjh install
+/usr/bin/install -c -m 0755 cparse.bundle ./.gem.20260509-98317-dxffjh/racc
+
+current directory: /Users/benkubs/code/zenmanage/sdks/zenmanage-ruby/vendor/bundle/ruby/3.4.0/gems/racc-1.8.1/ext/racc/cparse
+make DESTDIR\= sitearchdir\=./.gem.20260509-98317-dxffjh sitelibdir\=./.gem.20260509-98317-dxffjh clean
