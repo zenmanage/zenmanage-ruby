@@ -1,8 +1,8 @@
 # frozen_string_literal: true
 
-require "fileutils"
-require "json"
-require "digest"
+require 'fileutils'
+require 'json'
+require 'digest'
 
 module Zenmanage
   module Cache
@@ -30,12 +30,16 @@ module Zenmanage
         raw = File.read(path)
         data = JSON.parse(raw)
 
-        if data["expires_at"] && data["expires_at"] < Time.now.to_f
-          File.delete(path) rescue nil
+        if data['expires_at'] && data['expires_at'] < Time.now.to_f
+          begin
+            File.delete(path)
+          rescue StandardError
+            nil
+          end
           return nil
         end
 
-        data["value"]
+        data['value']
       rescue JSON::ParserError, SystemCallError
         nil
       end
@@ -46,7 +50,7 @@ module Zenmanage
       def set(key, value, ttl = nil)
         path    = cache_path(key)
         expires = ttl ? Time.now.to_f + ttl : nil
-        payload = JSON.generate("value" => value, "expires_at" => expires)
+        payload = JSON.generate('value' => value, 'expires_at' => expires)
         File.write(path, payload)
       rescue SystemCallError => e
         raise CacheError, "Failed to write cache entry '#{key}': #{e.message}"
@@ -55,15 +59,17 @@ module Zenmanage
       # @param key [String]
       def delete(key)
         path = cache_path(key)
-        File.delete(path) if File.exist?(path)
+        FileUtils.rm_f(path)
       rescue SystemCallError => e
         raise CacheError, "Failed to delete cache entry '#{key}': #{e.message}"
       end
 
       # Remove all cached entries in the cache directory.
       def clear
-        Dir.glob(File.join(@directory, "*.zen_cache")).each do |f|
-          File.delete(f) rescue nil
+        Dir.glob(File.join(@directory, '*.zen_cache')).each do |f|
+          File.delete(f)
+        rescue StandardError
+          nil
         end
       end
 

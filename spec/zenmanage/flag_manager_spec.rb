@@ -1,221 +1,221 @@
 # frozen_string_literal: true
 
 RSpec.describe Zenmanage::FlagManager do
-  let(:token)   { "srv_test_token" }
-  let(:api_url) { "https://api.zenmanage.com" }
-  let(:cdn_url) { "https://cdn.example.com" }
-  let(:cdn_path) { "/flags/test-token/rules.json" }
+  let(:token)   { 'srv_test_token' }
+  let(:api_url) { 'https://api.zenmanage.com' }
+  let(:cdn_url) { 'https://cdn.example.com' }
+  let(:cdn_path) { '/flags/test-token/rules.json' }
   let(:cache)   { Zenmanage::Cache::NullCache.new }
   let(:engine)  { Zenmanage::RuleEngine.new }
 
   let(:api_client) do
     Zenmanage::ApiClient.new(
       environment_token: token,
-      api_endpoint:      api_url,
+      api_endpoint: api_url,
     )
   end
 
   subject(:manager) do
     described_class.new(
-      api_client:  api_client,
-      cache:       cache,
+      api_client: api_client,
+      cache: cache,
       rule_engine: engine,
-      cache_ttl:   3600,
+      cache_ttl: 3600,
     )
   end
 
   def stub_api_with(flags)
     stub_request(:get, "#{api_url}/v1/flag-json")
       .to_return(
-        status:  200,
-        body:    { "data" => { "cdn" => cdn_url, "path" => cdn_path } }.to_json,
-        headers: { "Content-Type" => "application/json" },
+        status: 200,
+        body: { 'data' => { 'cdn' => cdn_url, 'path' => cdn_path } }.to_json,
+        headers: { 'Content-Type' => 'application/json' },
       )
 
     stub_request(:get, "#{cdn_url}#{cdn_path}")
       .to_return(
-        status:  200,
-        body:    { "version" => "1", "flags" => flags }.to_json,
-        headers: { "Content-Type" => "application/json" },
+        status: 200,
+        body: { 'version' => '1', 'flags' => flags }.to_json,
+        headers: { 'Content-Type' => 'application/json' },
       )
   end
 
-  describe "#all" do
-    it "returns all flags" do
+  describe '#all' do
+    it 'returns all flags' do
       stub_api_with([
-        build_boolean_flag(key: "flag-a"),
-        build_string_flag(key: "flag-b"),
-      ])
+                      build_boolean_flag(key: 'flag-a'),
+                      build_string_flag(key: 'flag-b'),
+                    ])
 
       flags = manager.all
-      expect(flags.map(&:key)).to contain_exactly("flag-a", "flag-b")
+      expect(flags.map(&:key)).to contain_exactly('flag-a', 'flag-b')
     end
 
-    it "returns empty array when no flags" do
+    it 'returns empty array when no flags' do
       stub_api_with([])
       expect(manager.all).to be_empty
     end
   end
 
-  describe "#single" do
-    context "when flag exists" do
-      before { stub_api_with([build_boolean_flag(key: "dark-mode", enabled: true)]) }
+  describe '#single' do
+    context 'when flag exists' do
+      before { stub_api_with([build_boolean_flag(key: 'dark-mode', enabled: true)]) }
 
-      it "returns the flag" do
-        flag = manager.single("dark-mode")
-        expect(flag.key).to eq("dark-mode")
+      it 'returns the flag' do
+        flag = manager.single('dark-mode')
+        expect(flag.key).to eq('dark-mode')
         expect(flag.enabled?).to be(true)
       end
     end
 
-    context "when flag does not exist" do
+    context 'when flag does not exist' do
       before { stub_api_with([]) }
 
-      it "uses inline default" do
-        flag = manager.single("missing", false)
+      it 'uses inline default' do
+        flag = manager.single('missing', false)
         expect(flag.enabled?).to be(false)
       end
 
-      it "uses DefaultsCollection" do
-        defaults = Zenmanage::DefaultsCollection.from_hash("missing" => "fallback")
+      it 'uses DefaultsCollection' do
+        defaults = Zenmanage::DefaultsCollection.from_hash('missing' => 'fallback')
         m = manager.with_defaults(defaults)
-        flag = m.single("missing")
-        expect(flag.as_string).to eq("fallback")
+        flag = m.single('missing')
+        expect(flag.as_string).to eq('fallback')
       end
 
-      it "raises EvaluationError with no default" do
-        expect { manager.single("missing") }.to raise_error(Zenmanage::EvaluationError, /not found/)
+      it 'raises EvaluationError with no default' do
+        expect { manager.single('missing') }.to raise_error(Zenmanage::EvaluationError, /not found/)
       end
 
-      it "reports usage with the inline default value" do
-        usage_stub = stub_request(:post, "#{api_url}/v1/flags/missing/usage").to_return(status: 200, body: "")
-        manager.single("missing", true)
+      it 'reports usage with the inline default value' do
+        usage_stub = stub_request(:post, "#{api_url}/v1/flags/missing/usage").to_return(status: 200, body: '')
+        manager.single('missing', true)
         sleep(0.05)
-        expect(usage_stub.with(headers: { "X-ZEN-Default-Value" => '{"missing":true}' })).to have_been_requested
+        expect(usage_stub.with(headers: { 'X-ZEN-Default-Value' => '{"missing":true}' })).to have_been_requested
       end
 
-      it "reports usage with the DefaultsCollection value" do
-        usage_stub = stub_request(:post, "#{api_url}/v1/flags/missing/usage").to_return(status: 200, body: "")
-        defaults = Zenmanage::DefaultsCollection.from_hash("missing" => "fallback")
-        manager.with_defaults(defaults).single("missing")
+      it 'reports usage with the DefaultsCollection value' do
+        usage_stub = stub_request(:post, "#{api_url}/v1/flags/missing/usage").to_return(status: 200, body: '')
+        defaults = Zenmanage::DefaultsCollection.from_hash('missing' => 'fallback')
+        manager.with_defaults(defaults).single('missing')
         sleep(0.05)
-        expect(usage_stub.with(headers: { "X-ZEN-Default-Value" => '{"missing":"fallback"}' })).to have_been_requested
+        expect(usage_stub.with(headers: { 'X-ZEN-Default-Value' => '{"missing":"fallback"}' })).to have_been_requested
       end
     end
 
-    context "when flag exists" do
-      before { stub_api_with([build_boolean_flag(key: "dark-mode", enabled: true)]) }
+    context 'when flag exists' do
+      before { stub_api_with([build_boolean_flag(key: 'dark-mode', enabled: true)]) }
 
-      it "reports usage without a default value header" do
-        usage_stub = stub_request(:post, "#{api_url}/v1/flags/dark-mode/usage").to_return(status: 200, body: "")
-        manager.single("dark-mode")
+      it 'reports usage without a default value header' do
+        usage_stub = stub_request(:post, "#{api_url}/v1/flags/dark-mode/usage").to_return(status: 200, body: '')
+        manager.single('dark-mode')
         sleep(0.05)
-        expect(usage_stub.with { |req| !req.headers.key?("X-ZEN-Default-Value") }).to have_been_requested
+        expect(usage_stub.with { |req| !req.headers.key?('X-ZEN-Default-Value') }).to have_been_requested
       end
     end
   end
 
-  describe "#with_context" do
-    it "returns a new FlagManager" do
-      ctx = Zenmanage::Context.single("user", "u-1")
+  describe '#with_context' do
+    it 'returns a new FlagManager' do
+      ctx = Zenmanage::Context.single('user', 'u-1')
       new_mgr = manager.with_context(ctx)
       expect(new_mgr).not_to equal(manager)
     end
 
-    it "does not mutate the original manager" do
-      stub_api_with([build_boolean_flag(key: "x")])
-      ctx     = Zenmanage::Context.single("user", "u-1")
+    it 'does not mutate the original manager' do
+      stub_api_with([build_boolean_flag(key: 'x')])
+      ctx     = Zenmanage::Context.single('user', 'u-1')
       new_mgr = manager.with_context(ctx)
       expect(new_mgr).not_to equal(manager)
 
       # Verify the original still works
-      expect { manager.single("x") }.not_to raise_error
+      expect { manager.single('x') }.not_to raise_error
     end
   end
 
-  describe "#with_defaults" do
-    it "returns a new FlagManager" do
+  describe '#with_defaults' do
+    it 'returns a new FlagManager' do
       defaults = Zenmanage::DefaultsCollection.new
       new_mgr  = manager.with_defaults(defaults)
       expect(new_mgr).not_to equal(manager)
     end
   end
 
-  describe "#refresh_rules" do
-    it "forces a reload from the API" do
-      stub_api_with([build_boolean_flag(key: "alpha")])
+  describe '#refresh_rules' do
+    it 'forces a reload from the API' do
+      stub_api_with([build_boolean_flag(key: 'alpha')])
       manager.all # prime
       manager.refresh_rules
       expect(WebMock).to have_requested(:get, "#{api_url}/v1/flag-json").twice
     end
   end
 
-  describe "caching" do
+  describe 'caching' do
     let(:memory_cache) { Zenmanage::Cache::MemoryCache.new }
 
     subject(:cached_manager) do
       described_class.new(
-        api_client:  api_client,
-        cache:       memory_cache,
+        api_client: api_client,
+        cache: memory_cache,
         rule_engine: engine,
-        cache_ttl:   3600,
+        cache_ttl: 3600,
       )
     end
 
-    it "only hits the API once across multiple calls" do
-      stub_api_with([build_boolean_flag(key: "x")])
+    it 'only hits the API once across multiple calls' do
+      stub_api_with([build_boolean_flag(key: 'x')])
       cached_manager.all
       cached_manager.all
-      cached_manager.single("x")
+      cached_manager.single('x')
       expect(WebMock).to have_requested(:get, "#{api_url}/v1/flag-json").once
     end
   end
 
-  describe "context-based rule evaluation" do
+  describe 'context-based rule evaluation' do
     let(:flag_data) do
       {
-        "version" => "1",
-        "type"    => "string",
-        "key"     => "checkout-layout",
-        "name"    => "Checkout Layout",
-        "target"  => {
-          "version"     => "1",
-          "expiredAt"   => nil,
-          "publishedAt" => "2024-01-01T00:00:00Z",
-          "scheduledAt" => nil,
-          "value"       => { "version" => "1", "value" => { "string" => "control" } },
+        'version' => '1',
+        'type' => 'string',
+        'key' => 'checkout-layout',
+        'name' => 'Checkout Layout',
+        'target' => {
+          'version' => '1',
+          'expiredAt' => nil,
+          'publishedAt' => '2024-01-01T00:00:00Z',
+          'scheduledAt' => nil,
+          'value' => { 'version' => '1', 'value' => { 'string' => 'control' } },
         },
-        "rules" => [
+        'rules' => [
           {
-            "version"     => "1",
-            "description" => "Show variant to VIP users",
-            "position"    => 1,
-            "criteria"    => [
+            'version' => '1',
+            'description' => 'Show variant to VIP users',
+            'position' => 1,
+            'criteria' => [
               {
-                "selector"        => "attribute",
-                "selectorSubtype" => "tier",
-                "comparer"        => "equal",
-                "values"          => [{ "identifier" => "vip", "type" => "static" }],
+                'selector' => 'attribute',
+                'selectorSubtype' => 'tier',
+                'comparer' => 'equal',
+                'values' => [{ 'identifier' => 'vip', 'type' => 'static' }],
               },
             ],
-            "value" => { "version" => "1", "value" => { "string" => "variant" } },
+            'value' => { 'version' => '1', 'value' => { 'string' => 'variant' } },
           },
         ],
       }
     end
 
-    it "returns the default value for a plain context" do
+    it 'returns the default value for a plain context' do
       stub_api_with([flag_data])
-      flag = manager.single("checkout-layout")
-      expect(flag.as_string).to eq("control")
+      flag = manager.single('checkout-layout')
+      expect(flag.as_string).to eq('control')
     end
 
-    it "returns the rule value for a matching context" do
+    it 'returns the rule value for a matching context' do
       stub_api_with([flag_data])
-      ctx = Zenmanage::Context.new("user", identifier: "u-1")
-      ctx.add_attribute(Zenmanage::Attribute.new("tier", ["vip"]))
-      flag = manager.with_context(ctx).single("checkout-layout")
-      expect(flag.as_string).to eq("variant")
+      ctx = Zenmanage::Context.new('user', identifier: 'u-1')
+      ctx.add_attribute(Zenmanage::Attribute.new('tier', ['vip']))
+      flag = manager.with_context(ctx).single('checkout-layout')
+      expect(flag.as_string).to eq('variant')
     end
   end
 end

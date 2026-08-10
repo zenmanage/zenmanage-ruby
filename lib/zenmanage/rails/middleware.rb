@@ -13,7 +13,7 @@ module Zenmanage
     #   use Zenmanage::Rails::Middleware, Zenmanage::Client.new(config)
     class Middleware
       # Key under which the FlagManager is stored in the Rack environment.
-      ENV_KEY = "zenmanage.flags"
+      ENV_KEY = 'zenmanage.flags'
 
       # @param app [#call] the next Rack application
       # @param client [Zenmanage::Client] the SDK client to use for flag evaluation

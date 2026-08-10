@@ -12,18 +12,24 @@ module Zenmanage
   # `gt`, `gte`, `lt`, `lte`, `is_null`, `not_null`, `regex`, `not_regex`
   class RuleEngine
     OPERATORS = {
-      "equal"       => ->(a, e) { a == e },
-      "in"          => ->(a, e) { e.is_a?(Array) ? e.include?(a) : e == a },
-      "not_in"      => ->(a, e) { e.is_a?(Array) ? !e.include?(a) : e != a },
-      "gt"          => ->(a, e) { numeric?(a) && numeric?(e) && a.to_f > e.to_f },
-      "gte"         => ->(a, e) { numeric?(a) && numeric?(e) && a.to_f >= e.to_f },
-      "lt"          => ->(a, e) { numeric?(a) && numeric?(e) && a.to_f < e.to_f },
-      "lte"         => ->(a, e) { numeric?(a) && numeric?(e) && a.to_f <= e.to_f },
-      "isnull"      => ->(a, _e) { a.nil? },
-      "contains"    => ->(a, e) { a.is_a?(String) && e.is_a?(String) && a.include?(e) },
-      "startswith"  => ->(a, e) { a.is_a?(String) && e.is_a?(String) && a.start_with?(e) },
-      "endswith"    => ->(a, e) { a.is_a?(String) && e.is_a?(String) && a.end_with?(e) },
-      "regex"       => ->(a, e) { a.is_a?(String) && Regexp.new(e).match?(a) rescue false }
+      'equal' => ->(a, e) { a == e },
+      'in' => ->(a, e) { e.is_a?(Array) ? e.include?(a) : e == a },
+      'not_in' => ->(a, e) { e.is_a?(Array) ? !e.include?(a) : e != a },
+      'gt' => ->(a, e) { numeric?(a) && numeric?(e) && a.to_f > e.to_f },
+      'gte' => ->(a, e) { numeric?(a) && numeric?(e) && a.to_f >= e.to_f },
+      'lt' => ->(a, e) { numeric?(a) && numeric?(e) && a.to_f < e.to_f },
+      'lte' => ->(a, e) { numeric?(a) && numeric?(e) && a.to_f <= e.to_f },
+      'isnull' => ->(a, _e) { a.nil? },
+      'contains' => ->(a, e) { a.is_a?(String) && e.is_a?(String) && a.include?(e) },
+      'startswith' => ->(a, e) { a.is_a?(String) && e.is_a?(String) && a.start_with?(e) },
+      'endswith' => ->(a, e) { a.is_a?(String) && e.is_a?(String) && a.end_with?(e) },
+      'regex' => lambda { |a, e|
+        begin
+          a.is_a?(String) && Regexp.new(e).match?(a)
+        rescue StandardError
+          false
+        end
+      },
     }.freeze
 
     private_constant :OPERATORS
@@ -50,9 +56,9 @@ module Zenmanage
 
     def matches?(condition, context)
       case condition.selector
-      when "segment", "context"
+      when 'segment', 'context'
         evaluate_identifier_condition(condition, context)
-      when "attribute"
+      when 'attribute'
         evaluate_attribute_condition(condition, context)
       else
         false
@@ -66,10 +72,11 @@ module Zenmanage
       context_type = context.type
 
       # For "in" and "not_in" operators, check against all values at once
-      if condition.comparer.start_with?("in")
+      if condition.comparer.start_with?('in')
         values_to_check = condition.values.filter_map do |cv|
           # Include value if type is nil or matches context type
           next if cv.type && !cv.type.empty? && cv.type != context_type
+
           cv.identifier
         end
         return apply_operator(condition.comparer, identifier, values_to_check)
@@ -98,7 +105,7 @@ module Zenmanage
       base, negate = normalize_comparer(condition.comparer)
 
       # For "in" and "not_in", check against all values at once
-      if base == "in"
+      if base == 'in'
         result = condition_identifiers.any? { |cid| attr.values.any? { |av| av == cid } }
         return negate ? !result : result
       end
@@ -108,6 +115,7 @@ module Zenmanage
         condition_identifiers.any? do |cid|
           op = OPERATORS[base]
           next false unless op
+
           op.call(attr_val, cid)
         end
       end
@@ -129,19 +137,19 @@ module Zenmanage
     #
     # @return [Array(String, Boolean)] [canonical_name, negate?]
     def normalize_comparer(comparer)
-      op = comparer.to_s.downcase.tr("- ", "")
+      op = comparer.to_s.downcase.tr('- ', '')
 
       negate = false
-      if op.start_with?("not_")
+      if op.start_with?('not_')
         negate = true
         op = op[4..]
-      elsif op.start_with?("not")
+      elsif op.start_with?('not')
         negate = true
         op = op[3..]
       end
 
       # Remove underscores for canonical comparison
-      op = op.delete("_")
+      op = op.delete('_')
 
       [op, negate]
     end

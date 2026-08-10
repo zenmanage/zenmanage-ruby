@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require "zlib"
+require 'zlib'
 
 module Zenmanage
   # Percentage rollout bucketing algorithm.
@@ -27,11 +27,11 @@ module Zenmanage
     # @return [Boolean]
     # @raise [ArgumentError] if percentage is outside 0–100
     def self.in_bucket?(salt, identifier, percentage)
-      raise ArgumentError, "Percentage must be between 0 and 100" unless (0..100).cover?(percentage)
+      raise ArgumentError, 'Percentage must be between 0 and 100' unless (0..100).cover?(percentage)
       return false if identifier.nil?
 
       input  = "#{salt}:#{identifier}"
-      hash   = Zlib.crc32(input) & 0xFFFFFFFF  # ensure unsigned 32-bit
+      hash   = Zlib.crc32(input) & 0xFFFFFFFF # ensure unsigned 32-bit
       bucket = hash % 100
 
       bucket < percentage

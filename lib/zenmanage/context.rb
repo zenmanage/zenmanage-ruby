@@ -33,7 +33,7 @@ module Zenmanage
     end
 
     # @deprecated Use {#identifier} instead.
-    alias_method :id, :identifier
+    alias id identifier
 
     # Create a simple context with an identifier and optional name.
     #
@@ -50,22 +50,22 @@ module Zenmanage
     # @param data [Hash]
     # @return [Context]
     def self.from_hash(data)
-      type       = (data["type"] || data[:type] || "user").to_s
-      name       = (data["name"] || data[:name])&.to_s
-      identifier = (data["identifier"] || data[:identifier])&.to_s
+      type       = (data['type'] || data[:type] || 'user').to_s
+      name       = (data['name'] || data[:name])&.to_s
+      identifier = (data['identifier'] || data[:identifier])&.to_s
 
-      attrs_data = data["attributes"] || data[:attributes] || []
+      attrs_data = data['attributes'] || data[:attributes] || []
       attrs = (attrs_data.is_a?(Array) ? attrs_data : [attrs_data]).filter_map do |attr_data|
         next unless attr_data.is_a?(Hash)
 
-        key = attr_data["key"] || attr_data[:key]
+        key = attr_data['key'] || attr_data[:key]
         next unless key
 
-        values_raw = attr_data["values"] || attr_data[:values] || []
+        values_raw = attr_data['values'] || attr_data[:values] || []
         values_array = values_raw.is_a?(Array) ? values_raw : [values_raw]
         values = values_array.filter_map do |v|
           case v
-          when Hash   then (v["value"] || v[:value])&.to_s
+          when Hash   then (v['value'] || v[:value])&.to_s
           when String then v
           end
         end
@@ -106,14 +106,14 @@ module Zenmanage
 
     # @return [Hash]
     def to_h
-      result = { "type" => @type }
-      result["name"]       = @name       if @name
-      result["identifier"] = @identifier if @identifier
-      result["attributes"] = @attributes.values.map(&:to_h) unless @attributes.empty?
+      result = { 'type' => @type }
+      result['name']       = @name       if @name
+      result['identifier'] = @identifier if @identifier
+      result['attributes'] = @attributes.values.map(&:to_h) unless @attributes.empty?
       result
     end
 
-    alias_method :as_json, :to_h
+    alias as_json to_h
 
     # @return [String]
     def to_s

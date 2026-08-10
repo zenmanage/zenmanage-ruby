@@ -7,51 +7,51 @@
 # Usage:
 #   ZENMANAGE_ENVIRONMENT_TOKEN=srv_... ruby examples/caching.rb
 
-require_relative "../lib/zenmanage"
-require "tmpdir"
+require_relative '../lib/zenmanage'
+require 'tmpdir'
 
-token = ENV.fetch("ZENMANAGE_ENVIRONMENT_TOKEN", "srv_demo_token")
+token = ENV.fetch('ZENMANAGE_ENVIRONMENT_TOKEN', 'srv_demo_token')
 
 # ── Memory cache (default) ────────────────────────────────────────────────────
-puts "=== Memory Cache ==="
+puts '=== Memory Cache ==='
 memory_config = Zenmanage::ConfigBuilder.create
-  .with_environment_token(token)
-  .with_cache_backend("memory")
-  .with_cache_ttl(3600)
-  .build
+                                        .with_environment_token(token)
+                                        .with_cache_backend('memory')
+                                        .with_cache_ttl(3600)
+                                        .build
 
 memory_client = Zenmanage::Client.new(memory_config)
-puts "Flag: #{memory_client.flags.single("dark-mode", false).enabled?}"
-puts "Second call uses cache (no extra HTTP requests)"
-puts "Flag: #{memory_client.flags.single("dark-mode", false).enabled?}"
+puts "Flag: #{memory_client.flags.single('dark-mode', false).enabled?}"
+puts 'Second call uses cache (no extra HTTP requests)'
+puts "Flag: #{memory_client.flags.single('dark-mode', false).enabled?}"
 
 # ── Filesystem cache ─────────────────────────────────────────────────────────
 puts "\n=== Filesystem Cache ==="
-cache_dir = Dir.mktmpdir("zen_fs_cache_")
+cache_dir = Dir.mktmpdir('zen_fs_cache_')
 fs_config = Zenmanage::ConfigBuilder.create
-  .with_environment_token(token)
-  .with_cache_backend("filesystem")
-  .with_cache_directory(cache_dir)
-  .with_cache_ttl(3600)
-  .build
+                                    .with_environment_token(token)
+                                    .with_cache_backend('filesystem')
+                                    .with_cache_directory(cache_dir)
+                                    .with_cache_ttl(3600)
+                                    .build
 
 fs_client = Zenmanage::Client.new(fs_config)
-puts "Flag (first call):  #{fs_client.flags.single("dark-mode", false).enabled?}"
-puts "Cache dir: #{Dir.glob(File.join(cache_dir, "*.zen_cache")).length} file(s)"
+puts "Flag (first call):  #{fs_client.flags.single('dark-mode', false).enabled?}"
+puts "Cache dir: #{Dir.glob(File.join(cache_dir, '*.zen_cache')).length} file(s)"
 
 # Simulating a second process reading from the same cache:
 fs_client2 = Zenmanage::Client.new(fs_config)
-puts "Flag (second client from cache): #{fs_client2.flags.single("dark-mode", false).enabled?}"
+puts "Flag (second client from cache): #{fs_client2.flags.single('dark-mode', false).enabled?}"
 
 FileUtils.rm_rf(cache_dir)
 
 # ── Null cache ────────────────────────────────────────────────────────────────
 puts "\n=== Null Cache ==="
 null_config = Zenmanage::ConfigBuilder.create
-  .with_environment_token(token)
-  .with_cache_backend("null")
-  .build
+                                      .with_environment_token(token)
+                                      .with_cache_backend('null')
+                                      .build
 
 null_client = Zenmanage::Client.new(null_config)
-puts "Flag: #{null_client.flags.single("dark-mode", false).enabled?}"
-puts "Null cache always fetches from API"
+puts "Flag: #{null_client.flags.single('dark-mode', false).enabled?}"
+puts 'Null cache always fetches from API'

@@ -33,9 +33,9 @@ module Zenmanage
           if respond_to?(:current_user, true) && current_user
             user = current_user
             ctx = Zenmanage::Context.new(
-              "user",
+              'user',
               identifier: user.id.to_s,
-              name: user.respond_to?(:name) ? user.name : nil
+              name: user.respond_to?(:name) ? user.name : nil,
             )
             manager = manager.with_context(ctx)
           end

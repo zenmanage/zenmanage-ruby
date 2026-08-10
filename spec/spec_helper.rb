@@ -1,17 +1,17 @@
 # frozen_string_literal: true
 
-require "simplecov"
+require 'simplecov'
 
 SimpleCov.start do
-  add_filter "/spec/"
-  add_filter "/examples/"
+  add_filter '/spec/'
+  add_filter '/examples/'
   minimum_coverage 90
   enable_coverage :branch
 end
 
-require "logger"
-require "zenmanage"
-require "webmock/rspec"
+require 'logger'
+require 'zenmanage'
+require 'webmock/rspec'
 
 WebMock.disable_net_connect!
 
@@ -26,7 +26,7 @@ RSpec.configure do |config|
 
   config.shared_context_metadata_behavior = :apply_to_host_groups
   config.filter_run_when_matching :focus
-  config.example_status_persistence_file_path = ".rspec_status"
+  config.example_status_persistence_file_path = '.rspec_status'
   config.disable_monkey_patching!
   config.warnings = true
   config.order = :random
@@ -40,77 +40,77 @@ end
 # Helper to build a simple rules fixture hash.
 def build_rules_fixture(flags: [])
   {
-    "version" => "2024-01-01T00:00:00Z",
-    "flags"   => flags,
+    'version' => '2024-01-01T00:00:00Z',
+    'flags' => flags,
   }
 end
 
 # Helper to stub the two-step API + CDN calls.
-def stub_rules_api(flags: [], api_url: "https://api.zenmanage.com", cdn_url: "https://cdn.example.com")
-  cdn_path = "/flags/test-token/rules.json"
+def stub_rules_api(flags: [], api_url: 'https://api.zenmanage.com', cdn_url: 'https://cdn.example.com')
+  cdn_path = '/flags/test-token/rules.json'
 
   stub_request(:get, "#{api_url}/v1/flag-json")
     .to_return(
       status: 200,
-      body:   { "data" => { "cdn" => cdn_url, "path" => cdn_path } }.to_json,
-      headers: { "Content-Type" => "application/json" },
+      body: { 'data' => { 'cdn' => cdn_url, 'path' => cdn_path } }.to_json,
+      headers: { 'Content-Type' => 'application/json' },
     )
 
   stub_request(:get, "#{cdn_url}#{cdn_path}")
     .to_return(
       status: 200,
-      body:   build_rules_fixture(flags: flags).to_json,
-      headers: { "Content-Type" => "application/json" },
+      body: build_rules_fixture(flags: flags).to_json,
+      headers: { 'Content-Type' => 'application/json' },
     )
 end
 
 def build_boolean_flag(key:, enabled: true)
   {
-    "version" => "1",
-    "type"    => "boolean",
-    "key"     => key,
-    "name"    => key.capitalize,
-    "target"  => {
-      "version"     => "1",
-      "expiredAt"   => nil,
-      "publishedAt" => "2024-01-01T00:00:00Z",
-      "scheduledAt" => nil,
-      "value"       => { "version" => "1", "value" => { "boolean" => enabled } },
+    'version' => '1',
+    'type' => 'boolean',
+    'key' => key,
+    'name' => key.capitalize,
+    'target' => {
+      'version' => '1',
+      'expiredAt' => nil,
+      'publishedAt' => '2024-01-01T00:00:00Z',
+      'scheduledAt' => nil,
+      'value' => { 'version' => '1', 'value' => { 'boolean' => enabled } },
     },
-    "rules"   => [],
+    'rules' => [],
   }
 end
 
-def build_string_flag(key:, value: "control")
+def build_string_flag(key:, value: 'control')
   {
-    "version" => "1",
-    "type"    => "string",
-    "key"     => key,
-    "name"    => key.capitalize,
-    "target"  => {
-      "version"     => "1",
-      "expiredAt"   => nil,
-      "publishedAt" => "2024-01-01T00:00:00Z",
-      "scheduledAt" => nil,
-      "value"       => { "version" => "1", "value" => { "string" => value } },
+    'version' => '1',
+    'type' => 'string',
+    'key' => key,
+    'name' => key.capitalize,
+    'target' => {
+      'version' => '1',
+      'expiredAt' => nil,
+      'publishedAt' => '2024-01-01T00:00:00Z',
+      'scheduledAt' => nil,
+      'value' => { 'version' => '1', 'value' => { 'string' => value } },
     },
-    "rules"   => [],
+    'rules' => [],
   }
 end
 
 def build_number_flag(key:, value: 42)
   {
-    "version" => "1",
-    "type"    => "number",
-    "key"     => key,
-    "name"    => key.capitalize,
-    "target"  => {
-      "version"     => "1",
-      "expiredAt"   => nil,
-      "publishedAt" => "2024-01-01T00:00:00Z",
-      "scheduledAt" => nil,
-      "value"       => { "version" => "1", "value" => { "number" => value } },
+    'version' => '1',
+    'type' => 'number',
+    'key' => key,
+    'name' => key.capitalize,
+    'target' => {
+      'version' => '1',
+      'expiredAt' => nil,
+      'publishedAt' => '2024-01-01T00:00:00Z',
+      'scheduledAt' => nil,
+      'value' => { 'version' => '1', 'value' => { 'number' => value } },
     },
-    "rules"   => [],
+    'rules' => [],
   }
 end

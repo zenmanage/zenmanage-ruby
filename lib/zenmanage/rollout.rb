@@ -14,7 +14,7 @@ module Zenmanage
     # @param percentage [Integer] 0–100
     # @param salt [String]
     # @param status [String] always `"active"` when present
-    def initialize(target:, rules:, percentage:, salt:, status: "active")
+    def initialize(target:, rules:, percentage:, salt:, status: 'active')
       @target     = target
       @rules      = Array(rules)
       @percentage = percentage.to_i
@@ -23,25 +23,25 @@ module Zenmanage
     end
 
     def self.from_hash(data)
-      rules_data = data["rules"] || data[:rules] || []
+      rules_data = data['rules'] || data[:rules] || []
       rules = (rules_data.is_a?(Array) ? rules_data : [rules_data]).map { |r| Rule.from_hash(r) }
 
       new(
-        target:     Target.from_hash(data["target"] || data[:target] || {}),
-        rules:      rules,
-        percentage: (data["percentage"] || data[:percentage] || 0).to_i,
-        salt:       (data["salt"] || data[:salt] || "").to_s,
-        status:     (data["status"] || data[:status] || "active").to_s
+        target: Target.from_hash(data['target'] || data[:target] || {}),
+        rules: rules,
+        percentage: (data['percentage'] || data[:percentage] || 0).to_i,
+        salt: (data['salt'] || data[:salt] || '').to_s,
+        status: (data['status'] || data[:status] || 'active').to_s,
       )
     end
 
     def to_h
       {
-        "target"     => @target.to_h,
-        "rules"      => @rules.map(&:to_h),
-        "percentage" => @percentage,
-        "salt"       => @salt,
-        "status"     => @status
+        'target' => @target.to_h,
+        'rules' => @rules.map(&:to_h),
+        'percentage' => @percentage,
+        'salt' => @salt,
+        'status' => @status,
       }
     end
   end

@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require "json"
+require 'json'
 
 module Zenmanage
   # Orchestrates fetching, caching, and evaluating feature flags.
@@ -15,7 +15,7 @@ module Zenmanage
   #
   #   flags.single("dark-mode").enabled?
   class FlagManager
-    CACHE_KEY = "zenmanage_rules"
+    CACHE_KEY = 'zenmanage_rules'
 
     # @param api_client [ApiClient]
     # @param cache [Cache::Base]
@@ -28,7 +28,7 @@ module Zenmanage
       @rule_engine = rule_engine
       @cache_ttl   = cache_ttl
       @logger      = logger
-      @context     = Context.new("anonymous")
+      @context     = Context.new('anonymous')
       @defaults    = DefaultsCollection.new
       @flags       = nil
       @mutex       = Mutex.new
@@ -64,7 +64,7 @@ module Zenmanage
       end
 
       # Inline default takes priority over collection
-      if !default.nil?
+      unless default.nil?
         report_usage(key, usage_context, default)
         return create_flag_from_default(key, default)
       end
@@ -98,7 +98,7 @@ module Zenmanage
     #
     # @return [void]
     def refresh_rules
-      @logger.info("Refreshing rules from API")
+      @logger.info('Refreshing rules from API')
       load_rules_from_api
     end
 
@@ -113,17 +113,17 @@ module Zenmanage
       return if @flags
 
       @mutex.synchronize do
-        return if @flags  # Double-checked locking
+        return if @flags # Double-checked locking
 
         cached = @cache.get(CACHE_KEY)
         if cached
-          @logger.debug("Loading rules from cache")
+          @logger.debug('Loading rules from cache')
           begin
             data = JSON.parse(cached)
-            if data.is_a?(Hash) && data["flags"].is_a?(Array)
-              @flags = data["flags"].filter_map do |fd|
+            if data.is_a?(Hash) && data['flags'].is_a?(Array)
+              @flags = data['flags'].filter_map do |fd|
                 Flag.from_hash(fd)
-              rescue => e
+              rescue StandardError => e
                 @logger.warn("Failed to parse flag: #{e.message}")
                 nil
               end
@@ -139,11 +139,11 @@ module Zenmanage
     end
 
     def load_rules_from_api
-      @logger.info("Fetching rules from API")
+      @logger.info('Fetching rules from API')
       data   = @api_client.get_rules
-      @flags = data["flags"].filter_map do |fd|
+      @flags = data['flags'].filter_map do |fd|
         Flag.from_hash(fd)
-      rescue => e
+      rescue StandardError => e
         @logger.warn("Failed to parse flag from API: #{e.message}")
         nil
       end
@@ -170,31 +170,31 @@ module Zenmanage
       # Build a temporary flag object for rule evaluation with selected target/rules
       eval_flag = Flag.new(
         version: flag.version,
-        type:    flag.type,
-        key:     flag.key,
-        name:    flag.name,
-        target:  target,
-        rules:   rules
+        type: flag.type,
+        key: flag.key,
+        name: flag.name,
+        target: target,
+        rules: rules,
       )
 
       matched_value = @rule_engine.evaluate(eval_flag, @context)
 
       if matched_value
         new_target = Target.new(
-          version:      target.version,
-          expired_at:   target.expired_at,
+          version: target.version,
+          expired_at: target.expired_at,
           published_at: target.published_at,
           scheduled_at: target.scheduled_at,
-          value:        RuleValue.new(target.value.version, matched_value)
+          value: RuleValue.new(target.value.version, matched_value),
         )
 
         return Flag.new(
           version: flag.version,
-          type:    flag.type,
-          key:     flag.key,
-          name:    flag.name,
-          target:  new_target,
-          rules:   rules
+          type: flag.type,
+          key: flag.key,
+          name: flag.name,
+          target: new_target,
+          rules: rules,
         )
       end
 
@@ -204,31 +204,31 @@ module Zenmanage
       else
         Flag.new(
           version: flag.version,
-          type:    flag.type,
-          key:     flag.key,
-          name:    flag.name,
-          target:  target,
-          rules:   rules
+          type: flag.type,
+          key: flag.key,
+          name: flag.name,
+          target: target,
+          rules: rules,
         )
       end
     end
 
     def create_flag_from_default(key, default_value)
       type, wrapped = case default_value
-                      when TrueClass, FalseClass then ["boolean", { "boolean" => default_value }]
-                      when Integer, Float        then ["number",  { "number"  => default_value }]
-                      else                            ["string",  { "string"  => default_value.to_s }]
+                      when TrueClass, FalseClass then ['boolean', { 'boolean' => default_value }]
+                      when Integer, Float        then ['number',  { 'number'  => default_value }]
+                      else                            ['string',  { 'string'  => default_value.to_s }]
                       end
 
       target = Target.new(
-        value: RuleValue.new("default", wrapped)
+        value: RuleValue.new('default', wrapped),
       )
 
-      Flag.new(version: "default", type: type, key: key, name: key, target: target)
+      Flag.new(version: 'default', type: type, key: key, name: key, target: target)
     end
 
     def usage_context
-      return nil if @context.type == "anonymous" &&
+      return nil if @context.type == 'anonymous' &&
                     @context.name.nil? &&
                     @context.identifier.nil? &&
                     @context.attributes.empty?

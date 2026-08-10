@@ -12,12 +12,12 @@ module Zenmanage
   #     .build
   class Configuration
     DEFAULT_CACHE_TTL     = 3600
-    DEFAULT_CACHE_BACKEND = "memory"
-    DEFAULT_API_ENDPOINT  = "https://api.zenmanage.com"
+    DEFAULT_CACHE_BACKEND = 'memory'
+    DEFAULT_API_ENDPOINT  = 'https://api.zenmanage.com'
 
-    SERVER_KEY_PREFIX = "srv_"
-    CLIENT_KEY_PREFIX = "cli_"
-    MOBILE_KEY_PREFIX = "mob_"
+    SERVER_KEY_PREFIX = 'srv_'
+    CLIENT_KEY_PREFIX = 'cli_'
+    MOBILE_KEY_PREFIX = 'mob_'
 
     attr_reader :environment_token, :cache_ttl, :cache_backend, :cache_directory,
                 :enable_usage_reporting, :api_endpoint, :sdk_version, :client_agent, :logger
@@ -64,36 +64,32 @@ module Zenmanage
     private
 
     def validate!
-      if environment_token.nil? || environment_token.empty?
-        raise ConfigurationError, "environment_token is required"
-      end
+      raise ConfigurationError, 'environment_token is required' if environment_token.nil? || environment_token.empty?
 
       if environment_token.start_with?(CLIENT_KEY_PREFIX)
         raise ConfigurationError,
-              "client-side tokens (cli_) are not supported for server-side SDKs. Use a server token (srv_)."
+              'client-side tokens (cli_) are not supported for server-side SDKs. Use a server token (srv_).'
       end
 
       if environment_token.start_with?(MOBILE_KEY_PREFIX)
         raise ConfigurationError,
-              "client-side tokens (mob_) are not supported for server-side SDKs. Use a server token (srv_)."
+              'client-side tokens (mob_) are not supported for server-side SDKs. Use a server token (srv_).'
       end
 
       unless environment_token.start_with?(SERVER_KEY_PREFIX)
         raise ConfigurationError,
-              "Invalid environment token for Ruby SDK. Expected a case-sensitive server key prefixed with srv_."
+              'Invalid environment token for Ruby SDK. Expected a case-sensitive server key prefixed with srv_.'
       end
 
-      unless cache_ttl >= 0
-        raise ConfigurationError, "cache_ttl must be non-negative"
-      end
+      raise ConfigurationError, 'cache_ttl must be non-negative' unless cache_ttl >= 0
 
       unless %w[memory filesystem null].include?(cache_backend)
         raise ConfigurationError, "cache_backend is invalid: #{cache_backend}"
       end
 
-      if cache_backend == "filesystem" && (cache_directory.nil? || cache_directory.empty?)
-        raise ConfigurationError, "cache_directory is required for filesystem cache backend"
-      end
+      return unless cache_backend == 'filesystem' && (cache_directory.nil? || cache_directory.empty?)
+
+      raise ConfigurationError, 'cache_directory is required for filesystem cache backend'
     end
   end
 

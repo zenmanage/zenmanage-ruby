@@ -1,27 +1,29 @@
-require_relative "lib/zenmanage"
+# frozen_string_literal: true
+
+require_relative 'lib/zenmanage'
 
 # Create a context
-context = Zenmanage::Context.new("user", identifier: "user-123", name: "Alice")
+context = Zenmanage::Context.new('user', identifier: 'user-123', name: 'Alice')
 puts "Context: #{context.inspect}"
 puts "Identifier: #{context.identifier}"
 
 # Create a rule
 rule_data = {
-  "version" => "1",
-  "description" => "Test rule",
-  "position" => 1,
-  "criteria" => [
+  'version' => '1',
+  'description' => 'Test rule',
+  'position' => 1,
+  'criteria' => [
     {
-      "selector" => "context",
-      "selectorSubtype" => nil,
-      "comparer" => "in",
-      "values" => [
-        { "identifier" => "user-123", "type" => "static" },
-        { "identifier" => "user-456", "type" => "static" }
-      ]
-    }
+      'selector' => 'context',
+      'selectorSubtype' => nil,
+      'comparer' => 'in',
+      'values' => [
+        { 'identifier' => 'user-123', 'type' => 'static' },
+        { 'identifier' => 'user-456', 'type' => 'static' },
+      ],
+    },
   ],
-  "value" => { "version" => "1", "value" => { "boolean" => true } }
+  'value' => { 'version' => '1', 'value' => { 'boolean' => true } },
 }
 
 rule = Zenmanage::Rule.from_hash(rule_data)

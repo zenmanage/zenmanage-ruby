@@ -1,200 +1,200 @@
 # frozen_string_literal: true
 
 RSpec.describe Zenmanage::ApiClient do
-  let(:token)   { "srv_test_token" }
-  let(:api_url) { "https://api.zenmanage.com" }
-  let(:cdn_url) { "https://cdn.example.com" }
-  let(:cdn_path) { "/flags/test-token/rules.json" }
+  let(:token)   { 'srv_test_token' }
+  let(:api_url) { 'https://api.zenmanage.com' }
+  let(:cdn_url) { 'https://cdn.example.com' }
+  let(:cdn_path) { '/flags/test-token/rules.json' }
 
   subject(:client) do
     described_class.new(
       environment_token: token,
-      api_endpoint:      api_url,
+      api_endpoint: api_url,
     )
   end
 
-  describe "#get_rules" do
-    context "on success" do
+  describe '#get_rules' do
+    context 'on success' do
       before do
         stub_request(:get, "#{api_url}/v1/flag-json")
           .to_return(
-            status:  200,
-            body:    { "data" => { "cdn" => cdn_url, "path" => cdn_path } }.to_json,
-            headers: { "Content-Type" => "application/json" },
+            status: 200,
+            body: { 'data' => { 'cdn' => cdn_url, 'path' => cdn_path } }.to_json,
+            headers: { 'Content-Type' => 'application/json' },
           )
 
         stub_request(:get, "#{cdn_url}#{cdn_path}")
           .to_return(
-            status:  200,
-            body:    { "version" => "1", "flags" => [] }.to_json,
-            headers: { "Content-Type" => "application/json" },
+            status: 200,
+            body: { 'version' => '1', 'flags' => [] }.to_json,
+            headers: { 'Content-Type' => 'application/json' },
           )
       end
 
-      it "returns parsed rules" do
+      it 'returns parsed rules' do
         rules = client.get_rules
         expect(rules).to be_a(Hash)
-        expect(rules["flags"]).to be_an(Array)
+        expect(rules['flags']).to be_an(Array)
       end
     end
 
-    context "when metadata endpoint returns an error" do
+    context 'when metadata endpoint returns an error' do
       before do
         stub_request(:get, "#{api_url}/v1/flag-json")
-          .to_return(status: 500, body: "Internal Server Error")
+          .to_return(status: 500, body: 'Internal Server Error')
       end
 
-      it "raises FetchRulesError after retries" do
+      it 'raises FetchRulesError after retries' do
         expect { client.get_rules }.to raise_error(Zenmanage::FetchRulesError, /HTTP 500/)
       end
     end
 
-    context "when CDN endpoint returns an error" do
+    context 'when CDN endpoint returns an error' do
       before do
         stub_request(:get, "#{api_url}/v1/flag-json")
           .to_return(
-            status:  200,
-            body:    { "data" => { "cdn" => cdn_url, "path" => cdn_path } }.to_json,
-            headers: { "Content-Type" => "application/json" },
+            status: 200,
+            body: { 'data' => { 'cdn' => cdn_url, 'path' => cdn_path } }.to_json,
+            headers: { 'Content-Type' => 'application/json' },
           )
 
         stub_request(:get, "#{cdn_url}#{cdn_path}")
-          .to_return(status: 404, body: "Not Found")
+          .to_return(status: 404, body: 'Not Found')
       end
 
-      it "raises FetchRulesError after retries" do
+      it 'raises FetchRulesError after retries' do
         expect { client.get_rules }.to raise_error(Zenmanage::FetchRulesError)
       end
     end
 
-    context "when CDN returns invalid JSON" do
+    context 'when CDN returns invalid JSON' do
       before do
         stub_request(:get, "#{api_url}/v1/flag-json")
           .to_return(
-            status:  200,
-            body:    { "data" => { "cdn" => cdn_url, "path" => cdn_path } }.to_json,
-            headers: { "Content-Type" => "application/json" },
+            status: 200,
+            body: { 'data' => { 'cdn' => cdn_url, 'path' => cdn_path } }.to_json,
+            headers: { 'Content-Type' => 'application/json' },
           )
 
         stub_request(:get, "#{cdn_url}#{cdn_path}")
-          .to_return(status: 200, body: "not-json")
+          .to_return(status: 200, body: 'not-json')
       end
 
-      it "raises FetchRulesError" do
+      it 'raises FetchRulesError' do
         expect { client.get_rules }.to raise_error(Zenmanage::FetchRulesError)
       end
     end
 
-    context "when metadata response is missing fields" do
+    context 'when metadata response is missing fields' do
       before do
         stub_request(:get, "#{api_url}/v1/flag-json")
           .to_return(
-            status:  200,
-            body:    { "data" => {} }.to_json,
-            headers: { "Content-Type" => "application/json" },
+            status: 200,
+            body: { 'data' => {} }.to_json,
+            headers: { 'Content-Type' => 'application/json' },
           )
       end
 
-      it "raises InvalidRulesError" do
+      it 'raises InvalidRulesError' do
         expect { client.get_rules }.to raise_error(Zenmanage::InvalidRulesError)
       end
     end
 
-    it "sends the correct headers" do
+    it 'sends the correct headers' do
       stub_request(:get, "#{api_url}/v1/flag-json")
-        .with(headers: { "X-ZEN-API-Key" => token })
+        .with(headers: { 'X-ZEN-API-Key' => token })
         .to_return(
-          status:  200,
-          body:    { "data" => { "cdn" => cdn_url, "path" => cdn_path } }.to_json,
-          headers: { "Content-Type" => "application/json" },
+          status: 200,
+          body: { 'data' => { 'cdn' => cdn_url, 'path' => cdn_path } }.to_json,
+          headers: { 'Content-Type' => 'application/json' },
         )
 
       stub_request(:get, "#{cdn_url}#{cdn_path}")
         .to_return(
-          status:  200,
-          body:    { "version" => "1", "flags" => [] }.to_json,
-          headers: { "Content-Type" => "application/json" },
+          status: 200,
+          body: { 'version' => '1', 'flags' => [] }.to_json,
+          headers: { 'Content-Type' => 'application/json' },
         )
 
       client.get_rules
       expect(WebMock).to have_requested(:get, "#{api_url}/v1/flag-json")
-        .with(headers: { "X-ZEN-API-Key" => token })
+        .with(headers: { 'X-ZEN-API-Key' => token })
     end
   end
 
-  describe "#report_usage" do
-    it "sends a POST request to the usage endpoint" do
+  describe '#report_usage' do
+    it 'sends a POST request to the usage endpoint' do
       usage_stub = stub_request(:post, "#{api_url}/v1/flags/my-flag/usage")
-        .to_return(status: 200, body: "")
+                   .to_return(status: 200, body: '')
 
-      client.report_usage("my-flag")
+      client.report_usage('my-flag')
       sleep(0.05) # Let the thread fire
 
       expect(usage_stub).to have_been_requested
     end
 
-    it "does not raise when usage request fails" do
+    it 'does not raise when usage request fails' do
       stub_request(:post, "#{api_url}/v1/flags/failing-flag/usage")
-        .to_return(status: 500, body: "Error")
+        .to_return(status: 500, body: 'Error')
 
-      expect { client.report_usage("failing-flag") }.not_to raise_error
+      expect { client.report_usage('failing-flag') }.not_to raise_error
       sleep(0.05)
     end
 
-    it "sends the default value header" do
+    it 'sends the default value header' do
       usage_stub = stub_request(:post, "#{api_url}/v1/flags/new-ui/usage")
-        .to_return(status: 200, body: "")
+                   .to_return(status: 200, body: '')
 
-      client.report_usage("new-ui", nil, true)
+      client.report_usage('new-ui', nil, true)
       sleep(0.05)
 
-      expect(usage_stub.with(headers: { "X-ZEN-Default-Value" => '{"new-ui":true}' })).to have_been_requested
+      expect(usage_stub.with(headers: { 'X-ZEN-Default-Value' => '{"new-ui":true}' })).to have_been_requested
     end
 
-    it "sends a non-boolean default value header" do
+    it 'sends a non-boolean default value header' do
       usage_stub = stub_request(:post, "#{api_url}/v1/flags/num-flag/usage")
-        .to_return(status: 200, body: "")
+                   .to_return(status: 200, body: '')
 
-      client.report_usage("num-flag", nil, 42)
+      client.report_usage('num-flag', nil, 42)
       sleep(0.05)
 
-      expect(usage_stub.with(headers: { "X-ZEN-Default-Value" => '{"num-flag":42}' })).to have_been_requested
+      expect(usage_stub.with(headers: { 'X-ZEN-Default-Value' => '{"num-flag":42}' })).to have_been_requested
     end
 
-    it "omits the default value header when not provided" do
+    it 'omits the default value header when not provided' do
       usage_stub = stub_request(:post, "#{api_url}/v1/flags/new-ui/usage")
-        .to_return(status: 200, body: "")
+                   .to_return(status: 200, body: '')
 
-      client.report_usage("new-ui")
+      client.report_usage('new-ui')
       sleep(0.05)
 
-      expect(usage_stub.with { |req| !req.headers.key?("X-ZEN-Default-Value") }).to have_been_requested
+      expect(usage_stub.with { |req| !req.headers.key?('X-ZEN-Default-Value') }).to have_been_requested
     end
 
-    it "sends both context and default value headers" do
+    it 'sends both context and default value headers' do
       usage_stub = stub_request(:post, "#{api_url}/v1/flags/num-flag/usage")
-        .to_return(status: 200, body: "")
+                   .to_return(status: 200, body: '')
 
-      client.report_usage("num-flag", Zenmanage::Context.single("user", "u-1"), 42)
+      client.report_usage('num-flag', Zenmanage::Context.single('user', 'u-1'), 42)
       sleep(0.05)
 
       expect(usage_stub.with(headers: {
-        "X-ZEN-Default-Value" => '{"num-flag":42}',
-        "X-ZEN-Context"       => /.+/,
-      })).to have_been_requested
+                               'X-ZEN-Default-Value' => '{"num-flag":42}',
+                               'X-ZEN-Context' => /.+/,
+                             })).to have_been_requested
     end
 
-    it "skips the default value header when serialization fails, without dropping the request" do
+    it 'skips the default value header when serialization fails, without dropping the request' do
       usage_stub = stub_request(:post, "#{api_url}/v1/flags/new-ui/usage")
-        .to_return(status: 200, body: "")
+                   .to_return(status: 200, body: '')
 
       unserializable = {}
-      unserializable["self"] = unserializable # triggers JSON::NestingError
+      unserializable['self'] = unserializable # triggers JSON::NestingError
 
-      client.report_usage("new-ui", nil, unserializable)
+      client.report_usage('new-ui', nil, unserializable)
       sleep(0.05)
 
-      expect(usage_stub.with { |req| !req.headers.key?("X-ZEN-Default-Value") }).to have_been_requested
+      expect(usage_stub.with { |req| !req.headers.key?('X-ZEN-Default-Value') }).to have_been_requested
     end
   end
 end

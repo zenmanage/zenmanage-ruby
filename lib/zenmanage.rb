@@ -1,24 +1,24 @@
 # frozen_string_literal: true
 
-require_relative "zenmanage/version"
-require_relative "zenmanage/errors"
-require_relative "zenmanage/configuration"
-require_relative "zenmanage/config_builder"
-require_relative "zenmanage/attribute"
-require_relative "zenmanage/context"
-require_relative "zenmanage/rule"
-require_relative "zenmanage/target"
-require_relative "zenmanage/rollout"
-require_relative "zenmanage/rollout_bucket"
-require_relative "zenmanage/flag"
-require_relative "zenmanage/defaults_collection"
-require_relative "zenmanage/rule_engine"
-require_relative "zenmanage/cache/base"
-require_relative "zenmanage/cache/memory_cache"
-require_relative "zenmanage/cache/filesystem_cache"
-require_relative "zenmanage/cache/null_cache"
-require_relative "zenmanage/api_client"
-require_relative "zenmanage/flag_manager"
+require_relative 'zenmanage/version'
+require_relative 'zenmanage/errors'
+require_relative 'zenmanage/configuration'
+require_relative 'zenmanage/config_builder'
+require_relative 'zenmanage/attribute'
+require_relative 'zenmanage/context'
+require_relative 'zenmanage/rule'
+require_relative 'zenmanage/target'
+require_relative 'zenmanage/rollout'
+require_relative 'zenmanage/rollout_bucket'
+require_relative 'zenmanage/flag'
+require_relative 'zenmanage/defaults_collection'
+require_relative 'zenmanage/rule_engine'
+require_relative 'zenmanage/cache/base'
+require_relative 'zenmanage/cache/memory_cache'
+require_relative 'zenmanage/cache/filesystem_cache'
+require_relative 'zenmanage/cache/null_cache'
+require_relative 'zenmanage/api_client'
+require_relative 'zenmanage/flag_manager'
 
 # The Zenmanage SDK provides local evaluation of feature flags via
 # server-side rules fetched from the Zenmanage API.
@@ -60,21 +60,21 @@ module Zenmanage
     def initialize(config)
       cache       = build_cache(config)
       api_client  = ApiClient.new(
-        environment_token:      config.environment_token,
-        api_endpoint:           config.api_endpoint,
-        logger:                 config.logger,
+        environment_token: config.environment_token,
+        api_endpoint: config.api_endpoint,
+        logger: config.logger,
         enable_usage_reporting: config.usage_reporting_enabled?,
-        sdk_version:            config.sdk_version,
-        client_agent:           config.client_agent
+        sdk_version: config.sdk_version,
+        client_agent: config.client_agent,
       )
       rule_engine = RuleEngine.new
 
       @flag_manager = FlagManager.new(
-        api_client:  api_client,
-        cache:       cache,
+        api_client: api_client,
+        cache: cache,
         rule_engine: rule_engine,
-        cache_ttl:   config.cache_ttl,
-        logger:      config.logger
+        cache_ttl: config.cache_ttl,
+        logger: config.logger,
       )
     end
 
@@ -91,12 +91,12 @@ module Zenmanage
 
     def build_cache(config)
       case config.cache_backend
-      when "filesystem"
-        dir = config.cache_directory || raise(ConfigurationError, "Cache directory required for filesystem cache")
+      when 'filesystem'
+        dir = config.cache_directory || raise(ConfigurationError, 'Cache directory required for filesystem cache')
         Cache::FilesystemCache.new(dir)
-      when "memory"
+      when 'memory'
         Cache::MemoryCache.new
-      when "null"
+      when 'null'
         Cache::NullCache.new
       else
         raise ConfigurationError, "Invalid cache backend: #{config.cache_backend}"
@@ -108,14 +108,11 @@ module Zenmanage
     # The globally configured client (used by Rails helpers).
     #
     # @return [Client, nil]
-    attr_reader :client
+    attr_accessor :client
 
     # Set the global client.
     #
     # @param client [Client]
-    def client=(new_client)
-      @client = new_client
-    end
 
     # @return [Boolean]
     def client_configured?
@@ -131,28 +128,28 @@ module Zenmanage
     #   end
     def configure
       config_proxy = OpenStruct.new(
-        environment_token:      nil,
-        cache_ttl:              Configuration::DEFAULT_CACHE_TTL,
-        cache_backend:          Configuration::DEFAULT_CACHE_BACKEND,
-        cache_directory:        nil,
+        environment_token: nil,
+        cache_ttl: Configuration::DEFAULT_CACHE_TTL,
+        cache_backend: Configuration::DEFAULT_CACHE_BACKEND,
+        cache_directory: nil,
         enable_usage_reporting: true,
-        api_endpoint:           Configuration::DEFAULT_API_ENDPOINT,
-        sdk_version:            nil,
-        client_agent:           nil,
-        logger:                 nil
+        api_endpoint: Configuration::DEFAULT_API_ENDPOINT,
+        sdk_version: nil,
+        client_agent: nil,
+        logger: nil,
       )
       yield config_proxy
 
       config = Configuration.new(
-        environment_token:      config_proxy.environment_token || "",
-        cache_ttl:              config_proxy.cache_ttl,
-        cache_backend:          config_proxy.cache_backend,
-        cache_directory:        config_proxy.cache_directory,
+        environment_token: config_proxy.environment_token || '',
+        cache_ttl: config_proxy.cache_ttl,
+        cache_backend: config_proxy.cache_backend,
+        cache_directory: config_proxy.cache_directory,
         enable_usage_reporting: config_proxy.enable_usage_reporting,
-        api_endpoint:           config_proxy.api_endpoint,
-        sdk_version:            config_proxy.sdk_version,
-        client_agent:           config_proxy.client_agent,
-        logger:                 config_proxy.logger
+        api_endpoint: config_proxy.api_endpoint,
+        sdk_version: config_proxy.sdk_version,
+        client_agent: config_proxy.client_agent,
+        logger: config_proxy.logger,
       )
 
       @client = Client.new(config)
@@ -161,6 +158,6 @@ module Zenmanage
 end
 
 # Auto-require Rails integration when Rails is available.
-require_relative "zenmanage/rails/middleware"
-require_relative "zenmanage/rails/controller_helpers"
-require_relative "zenmanage/rails/railtie" if defined?(Rails::Railtie)
+require_relative 'zenmanage/rails/middleware'
+require_relative 'zenmanage/rails/controller_helpers'
+require_relative 'zenmanage/rails/railtie' if defined?(Rails::Railtie)

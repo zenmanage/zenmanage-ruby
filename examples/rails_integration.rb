@@ -78,4 +78,4 @@
 #   # Access in Rack apps:
 #   flags = env["zenmanage.flags"]
 
-puts "See inline comments for Rails integration examples."
+puts 'See inline comments for Rails integration examples.'

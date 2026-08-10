@@ -53,17 +53,15 @@ module Zenmanage
     def as_bool
       raw = @target.value.value
       if raw.is_a?(Hash)
-        val = raw["boolean"]
+        val = raw['boolean']
         return !!val unless val.nil?
 
         # For string values, return false if empty, true if non-empty
-        if raw.key?("string")
-          return !raw["string"].to_s.empty?
-        end
+        return !raw['string'].to_s.empty? if raw.key?('string')
 
         # For number values, return false if zero, true if non-zero
-        if raw.key?("number")
-          num = raw["number"]
+        if raw.key?('number')
+          num = raw['number']
           return num.is_a?(Numeric) ? !num.zero? : !num.to_s.to_f.zero?
         end
 
@@ -74,6 +72,7 @@ module Zenmanage
         elsif first_val.is_a?(Numeric)
           return !first_val.zero?
         end
+
         return !!first_val
       end
 
@@ -83,6 +82,7 @@ module Zenmanage
       elsif raw.is_a?(Numeric)
         return !raw.zero?
       end
+
       !!raw
     end
 
@@ -92,7 +92,7 @@ module Zenmanage
     def as_string
       raw = @target.value.value
       if raw.is_a?(Hash)
-        val = raw["string"] || raw["boolean"]&.to_s || raw["number"]&.to_s
+        val = raw['string'] || raw['boolean']&.to_s || raw['number']&.to_s
         return val.to_s unless val.nil?
 
         return raw.values.first.to_s
@@ -106,13 +106,13 @@ module Zenmanage
     def as_number
       raw = @target.value.value
       if raw.is_a?(Hash)
-        val = raw["number"]
+        val = raw['number']
         return val.is_a?(Numeric) ? val : val.to_s.to_r.to_f unless val.nil?
 
-        val = raw["string"]
+        val = raw['string']
         return val.to_s.to_f unless val.nil?
 
-        return raw["boolean"] ? 1 : 0 unless raw["boolean"].nil?
+        return raw['boolean'] ? 1 : 0 unless raw['boolean'].nil?
 
         first = raw.values.first
         return first.is_a?(Numeric) ? first : first.to_s.to_f
@@ -127,17 +127,17 @@ module Zenmanage
       raw = @target.value.value
       return raw unless raw.is_a?(Hash)
 
-      raw["boolean"] unless raw["boolean"].nil?
-      raw["string"]  unless raw["string"].nil?
-      raw["number"]  unless raw["number"].nil?
+      raw['boolean'] unless raw['boolean'].nil?
+      raw['string']  unless raw['string'].nil?
+      raw['number']  unless raw['number'].nil?
 
       # Return the most appropriate typed value
-      if !raw["boolean"].nil?
-        raw["boolean"]
-      elsif !raw["string"].nil?
-        raw["string"]
-      elsif !raw["number"].nil?
-        raw["number"]
+      if !raw['boolean'].nil?
+        raw['boolean']
+      elsif !raw['string'].nil?
+        raw['string']
+      elsif !raw['number'].nil?
+        raw['number']
       else
         raw.values.first
       end
@@ -151,34 +151,34 @@ module Zenmanage
     # @param data [Hash]
     # @return [Flag]
     def self.from_hash(data)
-      rules_data = data["rules"] || data[:rules] || []
+      rules_data = data['rules'] || data[:rules] || []
       rules = (rules_data.is_a?(Array) ? rules_data : [rules_data]).map { |r| Rule.from_hash(r) }
 
-      rollout_data = data["rollout"] || data[:rollout]
+      rollout_data = data['rollout'] || data[:rollout]
       rollout      = rollout_data.is_a?(Hash) ? Rollout.from_hash(rollout_data) : nil
 
       new(
-        version: (data["version"] || data[:version] || "").to_s,
-        type:    (data["type"]    || data[:type]    || "boolean").to_s,
-        key:     (data["key"]     || data[:key]     || "").to_s,
-        name:    (data["name"]    || data[:name]    || "").to_s,
-        target:  Target.from_hash(data["target"] || data[:target] || {}),
-        rules:   rules,
-        rollout: rollout
+        version: (data['version'] || data[:version] || '').to_s,
+        type: (data['type'] || data[:type] || 'boolean').to_s,
+        key: (data['key'] || data[:key] || '').to_s,
+        name: (data['name'] || data[:name] || '').to_s,
+        target: Target.from_hash(data['target'] || data[:target] || {}),
+        rules: rules,
+        rollout: rollout,
       )
     end
 
     # @return [Hash]
     def to_h
       h = {
-        "version" => @version,
-        "type"    => @type,
-        "key"     => @key,
-        "name"    => @name,
-        "target"  => @target.to_h,
-        "rules"   => @rules.map(&:to_h)
+        'version' => @version,
+        'type' => @type,
+        'key' => @key,
+        'name' => @name,
+        'target' => @target.to_h,
+        'rules' => @rules.map(&:to_h),
       }
-      h["rollout"] = @rollout.to_h if @rollout
+      h['rollout'] = @rollout.to_h if @rollout
       h
     end
   end
