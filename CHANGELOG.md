@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `FlagManager#single` now reports the default value on every usage report. Previously the
+  default was only sent when the flag was missing and the SDK fell back to it, so flags that
+  resolved normally were reported without the value the caller would have used. This matches
+  the JavaScript SDK's behaviour.
 - `Zenmanage.configure` raised `NameError: uninitialized constant OpenStruct` on any Ruby
   where `ostruct` wasn't already loaded elsewhere, since the gem never required it directly.
 - `FilesystemCache#delete` no longer checks `File.exist?` before deleting, closing a race

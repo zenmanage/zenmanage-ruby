@@ -59,7 +59,9 @@ module Zenmanage
       flag = (@flags || []).find { |f| f.key == key }
 
       if flag
-        report_usage(key, usage_context)
+        # Report the default the caller would have fallen back to as well, so
+        # it's recorded on every usage report and not only on the fallback paths
+        report_usage(key, usage_context, effective_default(key, default))
         return evaluate_flag(flag)
       end
 
@@ -220,6 +222,14 @@ module Zenmanage
       )
 
       Flag.new(version: "default", type: type, key: key, name: key, target: target)
+    end
+
+    # The default a lookup for +key+ would fall back to: the inline argument
+    # when given, otherwise the {DefaultsCollection} entry (nil if neither).
+    #
+    # @return [Boolean, String, Numeric, nil]
+    def effective_default(key, default)
+      default.nil? ? @defaults.get(key) : default
     end
 
     def usage_context
