@@ -4,6 +4,7 @@ require "ostruct"
 
 require_relative "zenmanage/version"
 require_relative "zenmanage/errors"
+require_relative "zenmanage/hash_access"
 require_relative "zenmanage/configuration"
 require_relative "zenmanage/config_builder"
 require_relative "zenmanage/attribute"

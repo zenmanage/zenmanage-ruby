@@ -16,11 +16,11 @@ module Zenmanage
 
     def self.from_hash(data)
       new(
-        version: (data["version"] || data[:version] || "").to_s,
-        expired_at: data["expired_at"] || data[:expired_at],
-        published_at: data["published_at"] || data[:published_at],
-        scheduled_at: data["scheduled_at"] || data[:scheduled_at],
-        value: RuleValue.from_hash(data["value"] || data[:value] || {}),
+        version: HashAccess.string(data, :version, ""),
+        expired_at: HashAccess.value(data, :expired_at),
+        published_at: HashAccess.value(data, :published_at),
+        scheduled_at: HashAccess.value(data, :scheduled_at),
+        value: RuleValue.from_hash(HashAccess.hash(data, :value)),
       )
     end
 

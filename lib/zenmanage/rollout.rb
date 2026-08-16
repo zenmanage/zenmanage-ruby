@@ -23,15 +23,12 @@ module Zenmanage
     end
 
     def self.from_hash(data)
-      rules_data = data["rules"] || data[:rules] || []
-      rules = (rules_data.is_a?(Array) ? rules_data : [rules_data]).map { |r| Rule.from_hash(r) }
-
       new(
-        target: Target.from_hash(data["target"] || data[:target] || {}),
-        rules: rules,
-        percentage: (data["percentage"] || data[:percentage] || 0).to_i,
-        salt: (data["salt"] || data[:salt] || "").to_s,
-        status: (data["status"] || data[:status] || "active").to_s,
+        target: Target.from_hash(HashAccess.hash(data, :target)),
+        rules: HashAccess.array(data, :rules).map { |r| Rule.from_hash(r) },
+        percentage: HashAccess.integer(data, :percentage),
+        salt: HashAccess.string(data, :salt, ""),
+        status: HashAccess.string(data, :status, "active"),
       )
     end
 

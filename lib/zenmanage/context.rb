@@ -50,31 +50,28 @@ module Zenmanage
     # @param data [Hash]
     # @return [Context]
     def self.from_hash(data)
-      type       = (data["type"] || data[:type] || "user").to_s
-      name       = (data["name"] || data[:name])&.to_s
-      identifier = (data["identifier"] || data[:identifier])&.to_s
-
-      attrs_data = data["attributes"] || data[:attributes] || []
-      attrs = (attrs_data.is_a?(Array) ? attrs_data : [attrs_data]).filter_map do |attr_data|
-        next unless attr_data.is_a?(Hash)
-
-        key = attr_data["key"] || attr_data[:key]
-        next unless key
-
-        values_raw = attr_data["values"] || attr_data[:values] || []
-        values_array = values_raw.is_a?(Array) ? values_raw : [values_raw]
-        values = values_array.filter_map do |v|
-          case v
-          when Hash   then (v["value"] || v[:value])&.to_s
-          when String then v
-          end
-        end
-
-        Attribute.new(key.to_s, values) unless values.empty?
-      end
-
-      new(type, name: name, identifier: identifier, attributes: attrs)
+      new(
+        HashAccess.string(data, :type, "user"),
+        name: HashAccess.string(data, :name),
+        identifier: HashAccess.string(data, :identifier),
+        attributes: HashAccess.array(data, :attributes).filter_map { |attr| attribute_from(attr) },
+      )
     end
+
+    # Build one {Attribute} from its payload hash, skipping entries that aren't
+    # hashes, carry no key, or resolve to no usable values.
+    #
+    # @return [Attribute, nil]
+    def self.attribute_from(data)
+      return unless data.is_a?(Hash)
+
+      key = HashAccess.value(data, :key)
+      return unless key
+
+      values = HashAccess.attribute_values(data)
+      Attribute.new(key.to_s, values) unless values.empty?
+    end
+    private_class_method :attribute_from
 
     # Add an attribute to the context.
     #

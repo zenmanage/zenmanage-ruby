@@ -12,9 +12,7 @@ module Zenmanage
     end
 
     def self.from_hash(data)
-      identifier = (data["identifier"] || data[:identifier] || "").to_s
-      type       = (data["type"] || data[:type])&.to_s
-      new(identifier, type)
+      new(HashAccess.string(data, :identifier, ""), HashAccess.string(data, :type))
     end
   end
 
@@ -35,19 +33,14 @@ module Zenmanage
     end
 
     def self.from_hash(data)
-      vals = data["values"] || data[:values] || []
-      values = (vals.is_a?(Array) ? vals : [vals]).map do |v|
-        case v
-        when Hash   then ConditionValue.from_hash(v)
-        when String then ConditionValue.new(v)
-        else             ConditionValue.new(v.to_s)
-        end
+      values = HashAccess.array(data, :values).map do |v|
+        v.is_a?(Hash) ? ConditionValue.from_hash(v) : ConditionValue.new(v.to_s)
       end
 
       new(
-        selector: (data["selector"] || data[:selector] || "").to_s,
-        selector_subtype: (data["selectorSubtype"] || data["selector_subtype"] || data[:selector_subtype])&.to_s,
-        comparer: (data["comparer"] || data[:comparer] || "").to_s,
+        selector: HashAccess.string(data, :selector, ""),
+        selector_subtype: (data["selectorSubtype"] || HashAccess.value(data, :selector_subtype))&.to_s,
+        comparer: HashAccess.string(data, :comparer, ""),
         values: values,
       )
     end
@@ -73,10 +66,7 @@ module Zenmanage
     end
 
     def self.from_hash(data)
-      new(
-        (data["version"] || data[:version] || "").to_s,
-        data["value"] || data[:value],
-      )
+      new(HashAccess.string(data, :version, ""), HashAccess.value(data, :value))
     end
 
     def to_h
@@ -98,19 +88,25 @@ module Zenmanage
     end
 
     def self.from_hash(data)
-      # criteria can be an array of condition hashes or a single condition hash
-      criteria_data = data["criteria"] || data[:criteria]
-      criteria_data = criteria_data.first || {} if criteria_data.is_a?(Array)
-      criteria_data ||= {}
-
       new(
-        version: (data["version"] || data[:version] || "").to_s,
-        description: (data["description"] || data[:description] || "").to_s,
-        criteria: Condition.from_hash(criteria_data),
-        position: (data["position"] || data[:position] || 0).to_i,
-        value: RuleValue.from_hash(data["value"] || data[:value] || {}),
+        version: HashAccess.string(data, :version, ""),
+        description: HashAccess.string(data, :description, ""),
+        criteria: Condition.from_hash(criteria_hash(data)),
+        position: HashAccess.integer(data, :position),
+        value: RuleValue.from_hash(HashAccess.hash(data, :value)),
       )
     end
+
+    # Criteria arrive either as an array of condition hashes or as a single
+    # condition hash; only the first condition is used either way.
+    #
+    # @return [Hash]
+    def self.criteria_hash(data)
+      criteria = HashAccess.hash(data, :criteria)
+      criteria = criteria.first if criteria.is_a?(Array)
+      criteria || {}
+    end
+    private_class_method :criteria_hash
 
     def to_h
       {
