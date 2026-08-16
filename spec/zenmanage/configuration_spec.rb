@@ -11,49 +11,49 @@ RSpec.describe Zenmanage::Configuration do
 
     context "with client token" do
       it "raises ConfigurationError" do
-        expect {
+        expect do
           described_class.new(environment_token: "cli_bad_token")
-        }.to raise_error(Zenmanage::ConfigurationError, /client-side/)
+        end.to raise_error(Zenmanage::ConfigurationError, /client-side/)
       end
     end
 
     context "with mobile token" do
       it "raises ConfigurationError" do
-        expect {
+        expect do
           described_class.new(environment_token: "mob_bad_token")
-        }.to raise_error(Zenmanage::ConfigurationError, /client-side/)
+        end.to raise_error(Zenmanage::ConfigurationError, /client-side/)
       end
     end
 
     context "with empty token" do
       it "raises ConfigurationError" do
-        expect {
+        expect do
           described_class.new(environment_token: "")
-        }.to raise_error(Zenmanage::ConfigurationError, /environment_token/)
+        end.to raise_error(Zenmanage::ConfigurationError, /environment_token/)
       end
     end
 
     context "with nil token" do
       it "raises ConfigurationError" do
-        expect {
+        expect do
           described_class.new(environment_token: nil)
-        }.to raise_error(Zenmanage::ConfigurationError)
+        end.to raise_error(Zenmanage::ConfigurationError)
       end
     end
 
     context "with invalid cache backend" do
       it "raises ConfigurationError" do
-        expect {
+        expect do
           described_class.new(environment_token: "srv_token", cache_backend: "redis")
-        }.to raise_error(Zenmanage::ConfigurationError, /cache_backend/)
+        end.to raise_error(Zenmanage::ConfigurationError, /cache_backend/)
       end
     end
 
     context "with negative cache TTL" do
       it "raises ConfigurationError" do
-        expect {
+        expect do
           described_class.new(environment_token: "srv_token", cache_ttl: -1)
-        }.to raise_error(Zenmanage::ConfigurationError, /cache_ttl/)
+        end.to raise_error(Zenmanage::ConfigurationError, /cache_ttl/)
       end
     end
 
@@ -66,9 +66,9 @@ RSpec.describe Zenmanage::Configuration do
 
     context "with filesystem backend but no directory" do
       it "raises ConfigurationError" do
-        expect {
+        expect do
           described_class.new(environment_token: "srv_token", cache_backend: "filesystem")
-        }.to raise_error(Zenmanage::ConfigurationError, /cache_directory/)
+        end.to raise_error(Zenmanage::ConfigurationError, /cache_directory/)
       end
     end
 
@@ -77,7 +77,7 @@ RSpec.describe Zenmanage::Configuration do
         config = described_class.new(
           environment_token: "srv_token",
           cache_backend: "filesystem",
-          cache_directory: "/tmp/test"
+          cache_directory: "/tmp/test",
         )
         expect(config.cache_directory).to eq("/tmp/test")
       end

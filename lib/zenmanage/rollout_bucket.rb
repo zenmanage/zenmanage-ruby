@@ -31,7 +31,7 @@ module Zenmanage
       return false if identifier.nil?
 
       input  = "#{salt}:#{identifier}"
-      hash   = Zlib.crc32(input) & 0xFFFFFFFF  # ensure unsigned 32-bit
+      hash   = Zlib.crc32(input) & 0xFFFFFFFF # ensure unsigned 32-bit
       bucket = hash % 100
 
       bucket < percentage

@@ -64,9 +64,7 @@ module Zenmanage
     private
 
     def validate!
-      if environment_token.nil? || environment_token.empty?
-        raise ConfigurationError, "environment_token is required"
-      end
+      raise ConfigurationError, "environment_token is required" if environment_token.nil? || environment_token.empty?
 
       if environment_token.start_with?(CLIENT_KEY_PREFIX)
         raise ConfigurationError,
@@ -83,17 +81,15 @@ module Zenmanage
               "Invalid environment token for Ruby SDK. Expected a case-sensitive server key prefixed with srv_."
       end
 
-      unless cache_ttl >= 0
-        raise ConfigurationError, "cache_ttl must be non-negative"
-      end
+      raise ConfigurationError, "cache_ttl must be non-negative" unless cache_ttl >= 0
 
       unless %w[memory filesystem null].include?(cache_backend)
         raise ConfigurationError, "cache_backend is invalid: #{cache_backend}"
       end
 
-      if cache_backend == "filesystem" && (cache_directory.nil? || cache_directory.empty?)
-        raise ConfigurationError, "cache_directory is required for filesystem cache backend"
-      end
+      return unless cache_backend == "filesystem" && (cache_directory.nil? || cache_directory.empty?)
+
+      raise ConfigurationError, "cache_directory is required for filesystem cache backend"
     end
   end
 

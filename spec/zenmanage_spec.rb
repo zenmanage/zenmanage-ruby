@@ -8,12 +8,13 @@ RSpec.describe Zenmanage::Client do
   # A minimal config double used to reach Client's own defensive branches
   # (e.g. an invalid cache backend) that Configuration itself would already
   # reject before Client ever sees them.
-  FakeConfig = Struct.new(:environment_token, :api_endpoint, :logger, :sdk_version,
+  fake_config = Struct.new(:environment_token, :api_endpoint, :logger, :sdk_version,
                            :client_agent, :cache_ttl, :cache_backend, :cache_directory) do
     def usage_reporting_enabled?
       true
     end
   end
+  before { stub_const("FakeConfig", fake_config) }
 
   describe "#initialize" do
     it "builds a client with the memory cache backend by default" do
@@ -25,10 +26,10 @@ RSpec.describe Zenmanage::Client do
     it "builds a client with the filesystem cache backend" do
       Dir.mktmpdir do |dir|
         config = Zenmanage::ConfigBuilder.create
-          .with_environment_token(token)
-          .with_cache_backend("filesystem")
-          .with_cache_directory(dir)
-          .build
+                                         .with_environment_token(token)
+                                         .with_cache_backend("filesystem")
+                                         .with_cache_directory(dir)
+                                         .build
         client = described_class.new(config)
         expect(client.flags).to be_a(Zenmanage::FlagManager)
       end
@@ -36,9 +37,9 @@ RSpec.describe Zenmanage::Client do
 
     it "builds a client with the null cache backend" do
       config = Zenmanage::ConfigBuilder.create
-        .with_environment_token(token)
-        .with_cache_backend("null")
-        .build
+                                       .with_environment_token(token)
+                                       .with_cache_backend("null")
+                                       .build
       client = described_class.new(config)
       expect(client.flags).to be_a(Zenmanage::FlagManager)
     end
@@ -90,7 +91,7 @@ RSpec.describe Zenmanage do
     it "builds and sets the global client from the yielded config proxy" do
       described_class.configure do |c|
         c.environment_token = "srv_configure_token"
-        c.cache_ttl          = 1800
+        c.cache_ttl = 1800
       end
 
       expect(described_class.client_configured?).to be(true)

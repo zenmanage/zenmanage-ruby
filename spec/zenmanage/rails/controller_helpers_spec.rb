@@ -14,6 +14,7 @@ RSpec.describe Zenmanage::Rails::ControllerHelpers do
   let(:plain_controller_class) do
     Class.new do
       include Zenmanage::Rails::ControllerHelpers
+
       attr_reader :request
 
       def initialize(request)
@@ -86,7 +87,10 @@ RSpec.describe Zenmanage::Rails::ControllerHelpers do
       it "scopes the FlagManager to a user context when current_user responds to :name" do
         user = double("User", id: 42, name: "Jane")
         captured_ctx = nil
-        allow(flag_manager).to receive(:with_context) { |ctx| captured_ctx = ctx; scoped_manager }
+        allow(flag_manager).to receive(:with_context) { |ctx|
+          captured_ctx = ctx
+          scoped_manager
+        }
 
         request    = fake_request_class.new(Zenmanage::Rails::Middleware::ENV_KEY => flag_manager)
         controller = controller_with_user_class.new(request)
@@ -103,7 +107,10 @@ RSpec.describe Zenmanage::Rails::ControllerHelpers do
       it "passes a nil name when current_user does not respond to :name" do
         user = double("User", id: 7)
         captured_ctx = nil
-        allow(flag_manager).to receive(:with_context) { |ctx| captured_ctx = ctx; scoped_manager }
+        allow(flag_manager).to receive(:with_context) { |ctx|
+          captured_ctx = ctx
+          scoped_manager
+        }
 
         request    = fake_request_class.new(Zenmanage::Rails::Middleware::ENV_KEY => flag_manager)
         controller = controller_with_user_class.new(request)

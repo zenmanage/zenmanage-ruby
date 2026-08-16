@@ -11,9 +11,9 @@
 require_relative "../lib/zenmanage"
 
 config = Zenmanage::ConfigBuilder.create
-  .with_environment_token(ENV.fetch("ZENMANAGE_ENVIRONMENT_TOKEN", "srv_demo_token"))
-  .with_cache_backend("null")
-  .build
+                                 .with_environment_token(ENV.fetch("ZENMANAGE_ENVIRONMENT_TOKEN", "srv_demo_token"))
+                                 .with_cache_backend("null")
+                                 .build
 
 client = Zenmanage::Client.new(config)
 
@@ -33,12 +33,12 @@ puts "checkout-layout for pro Bob → #{pro_flags.single("checkout-layout", "con
 
 # ── Organisation context ──────────────────────────────────────────────────────
 org_ctx = Zenmanage::Context.from_hash(
-  "type"       => "org",
+  "type" => "org",
   "identifier" => "org-123",
-  "name"       => "Acme Corp",
+  "name" => "Acme Corp",
   "attributes" => [
     { "key" => "tier", "values" => ["enterprise"] },
-  ]
+  ],
 )
 
 org_flags = client.flags.with_context(org_ctx)

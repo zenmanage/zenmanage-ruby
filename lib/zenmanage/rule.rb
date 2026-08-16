@@ -27,7 +27,7 @@ module Zenmanage
     # @param selector_subtype [String, nil] attribute name for attribute selectors
     # @param comparer [String] operator (e.g., `"equal"`, `"contains"`)
     # @param values [Array<ConditionValue>]
-    def initialize(selector:, selector_subtype: nil, comparer:, values: [])
+    def initialize(selector:, comparer:, selector_subtype: nil, values: [])
       @selector         = selector
       @selector_subtype = selector_subtype
       @comparer         = comparer
@@ -45,19 +45,19 @@ module Zenmanage
       end
 
       new(
-        selector:         (data["selector"] || data[:selector] || "").to_s,
+        selector: (data["selector"] || data[:selector] || "").to_s,
         selector_subtype: (data["selectorSubtype"] || data["selector_subtype"] || data[:selector_subtype])&.to_s,
-        comparer:         (data["comparer"] || data[:comparer] || "").to_s,
-        values:           values
+        comparer: (data["comparer"] || data[:comparer] || "").to_s,
+        values: values,
       )
     end
 
     def to_h
       {
-        "selector"         => @selector,
+        "selector" => @selector,
         "selector_subtype" => @selector_subtype,
-        "comparer"         => @comparer,
-        "values"           => @values.map { |v| { "identifier" => v.identifier, "type" => v.type } }
+        "comparer" => @comparer,
+        "values" => @values.map { |v| { "identifier" => v.identifier, "type" => v.type } },
       }
     end
   end
@@ -75,7 +75,7 @@ module Zenmanage
     def self.from_hash(data)
       new(
         (data["version"] || data[:version] || "").to_s,
-        data["value"] || data[:value]
+        data["value"] || data[:value],
       )
     end
 
@@ -100,27 +100,25 @@ module Zenmanage
     def self.from_hash(data)
       # criteria can be an array of condition hashes or a single condition hash
       criteria_data = data["criteria"] || data[:criteria]
-      if criteria_data.is_a?(Array)
-        criteria_data = criteria_data.first || {}
-      end
+      criteria_data = criteria_data.first || {} if criteria_data.is_a?(Array)
       criteria_data ||= {}
 
       new(
-        version:     (data["version"] || data[:version] || "").to_s,
+        version: (data["version"] || data[:version] || "").to_s,
         description: (data["description"] || data[:description] || "").to_s,
-        criteria:    Condition.from_hash(criteria_data),
-        position:    (data["position"] || data[:position] || 0).to_i,
-        value:       RuleValue.from_hash(data["value"] || data[:value] || {})
+        criteria: Condition.from_hash(criteria_data),
+        position: (data["position"] || data[:position] || 0).to_i,
+        value: RuleValue.from_hash(data["value"] || data[:value] || {}),
       )
     end
 
     def to_h
       {
-        "version"     => @version,
+        "version" => @version,
         "description" => @description,
-        "criteria"    => @criteria.to_h,
-        "position"    => @position,
-        "value"       => @value.to_h
+        "criteria" => @criteria.to_h,
+        "position" => @position,
+        "value" => @value.to_h,
       }
     end
   end

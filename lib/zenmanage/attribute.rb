@@ -29,12 +29,12 @@ module Zenmanage
     # @return [Hash]
     def to_h
       {
-        "key"    => @key,
-        "values" => @values.map { |v| { "value" => v } }
+        "key" => @key,
+        "values" => @values.map { |v| { "value" => v } },
       }
     end
 
-    alias_method :as_json, :to_h
+    alias as_json to_h
 
     # @return [String] e.g. `"plan:pro,enterprise"`
     def to_s

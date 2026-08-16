@@ -41,7 +41,7 @@ end
 def build_rules_fixture(flags: [])
   {
     "version" => "2024-01-01T00:00:00Z",
-    "flags"   => flags,
+    "flags" => flags,
   }
 end
 
@@ -52,14 +52,14 @@ def stub_rules_api(flags: [], api_url: "https://api.zenmanage.com", cdn_url: "ht
   stub_request(:get, "#{api_url}/v1/flag-json")
     .to_return(
       status: 200,
-      body:   { "data" => { "cdn" => cdn_url, "path" => cdn_path } }.to_json,
+      body: { "data" => { "cdn" => cdn_url, "path" => cdn_path } }.to_json,
       headers: { "Content-Type" => "application/json" },
     )
 
   stub_request(:get, "#{cdn_url}#{cdn_path}")
     .to_return(
       status: 200,
-      body:   build_rules_fixture(flags: flags).to_json,
+      body: build_rules_fixture(flags: flags).to_json,
       headers: { "Content-Type" => "application/json" },
     )
 end
@@ -67,50 +67,50 @@ end
 def build_boolean_flag(key:, enabled: true)
   {
     "version" => "1",
-    "type"    => "boolean",
-    "key"     => key,
-    "name"    => key.capitalize,
-    "target"  => {
-      "version"     => "1",
-      "expiredAt"   => nil,
+    "type" => "boolean",
+    "key" => key,
+    "name" => key.capitalize,
+    "target" => {
+      "version" => "1",
+      "expiredAt" => nil,
       "publishedAt" => "2024-01-01T00:00:00Z",
       "scheduledAt" => nil,
-      "value"       => { "version" => "1", "value" => { "boolean" => enabled } },
+      "value" => { "version" => "1", "value" => { "boolean" => enabled } },
     },
-    "rules"   => [],
+    "rules" => [],
   }
 end
 
 def build_string_flag(key:, value: "control")
   {
     "version" => "1",
-    "type"    => "string",
-    "key"     => key,
-    "name"    => key.capitalize,
-    "target"  => {
-      "version"     => "1",
-      "expiredAt"   => nil,
+    "type" => "string",
+    "key" => key,
+    "name" => key.capitalize,
+    "target" => {
+      "version" => "1",
+      "expiredAt" => nil,
       "publishedAt" => "2024-01-01T00:00:00Z",
       "scheduledAt" => nil,
-      "value"       => { "version" => "1", "value" => { "string" => value } },
+      "value" => { "version" => "1", "value" => { "string" => value } },
     },
-    "rules"   => [],
+    "rules" => [],
   }
 end
 
 def build_number_flag(key:, value: 42)
   {
     "version" => "1",
-    "type"    => "number",
-    "key"     => key,
-    "name"    => key.capitalize,
-    "target"  => {
-      "version"     => "1",
-      "expiredAt"   => nil,
+    "type" => "number",
+    "key" => key,
+    "name" => key.capitalize,
+    "target" => {
+      "version" => "1",
+      "expiredAt" => nil,
       "publishedAt" => "2024-01-01T00:00:00Z",
       "scheduledAt" => nil,
-      "value"       => { "version" => "1", "value" => { "number" => value } },
+      "value" => { "version" => "1", "value" => { "number" => value } },
     },
-    "rules"   => [],
+    "rules" => [],
   }
 end

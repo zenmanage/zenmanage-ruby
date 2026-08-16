@@ -16,7 +16,10 @@ RSpec.describe Zenmanage::Rails::Middleware do
   describe "#call" do
     it "stores a FlagManager from the client under ENV_KEY" do
       captured_env = nil
-      passthrough  = ->(env) { captured_env = env; [200, {}, ["OK"]] }
+      passthrough  = lambda { |env|
+        captured_env = env
+        [200, {}, ["OK"]]
+      }
       mw = described_class.new(passthrough, client)
 
       mw.call({})
@@ -35,7 +38,10 @@ RSpec.describe Zenmanage::Rails::Middleware do
 
     it "preserves existing env entries" do
       captured_env = nil
-      passthrough  = ->(env) { captured_env = env; [200, {}, ["OK"]] }
+      passthrough  = lambda { |env|
+        captured_env = env
+        [200, {}, ["OK"]]
+      }
       mw = described_class.new(passthrough, client)
 
       mw.call("existing.key" => "value")

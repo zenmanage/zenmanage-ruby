@@ -36,9 +36,9 @@ RSpec.describe Zenmanage::Context do
   describe ".from_hash" do
     let(:hash) do
       {
-        "type"       => "org",
+        "type" => "org",
         "identifier" => "org-99",
-        "name"       => "Acme Corp",
+        "name" => "Acme Corp",
         "attributes" => [
           { "key" => "plan", "values" => ["enterprise"] },
         ],

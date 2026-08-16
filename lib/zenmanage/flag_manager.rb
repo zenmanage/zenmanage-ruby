@@ -64,7 +64,7 @@ module Zenmanage
       end
 
       # Inline default takes priority over collection
-      if !default.nil?
+      unless default.nil?
         report_usage(key, usage_context, default)
         return create_flag_from_default(key, default)
       end
@@ -113,7 +113,7 @@ module Zenmanage
       return if @flags
 
       @mutex.synchronize do
-        return if @flags  # Double-checked locking
+        return if @flags # Double-checked locking
 
         cached = @cache.get(CACHE_KEY)
         if cached
@@ -123,7 +123,7 @@ module Zenmanage
             if data.is_a?(Hash) && data["flags"].is_a?(Array)
               @flags = data["flags"].filter_map do |fd|
                 Flag.from_hash(fd)
-              rescue => e
+              rescue StandardError => e
                 @logger.warn("Failed to parse flag: #{e.message}")
                 nil
               end
@@ -143,7 +143,7 @@ module Zenmanage
       data   = @api_client.get_rules
       @flags = data["flags"].filter_map do |fd|
         Flag.from_hash(fd)
-      rescue => e
+      rescue StandardError => e
         @logger.warn("Failed to parse flag from API: #{e.message}")
         nil
       end
@@ -170,31 +170,31 @@ module Zenmanage
       # Build a temporary flag object for rule evaluation with selected target/rules
       eval_flag = Flag.new(
         version: flag.version,
-        type:    flag.type,
-        key:     flag.key,
-        name:    flag.name,
-        target:  target,
-        rules:   rules
+        type: flag.type,
+        key: flag.key,
+        name: flag.name,
+        target: target,
+        rules: rules,
       )
 
       matched_value = @rule_engine.evaluate(eval_flag, @context)
 
       if matched_value
         new_target = Target.new(
-          version:      target.version,
-          expired_at:   target.expired_at,
+          version: target.version,
+          expired_at: target.expired_at,
           published_at: target.published_at,
           scheduled_at: target.scheduled_at,
-          value:        RuleValue.new(target.value.version, matched_value)
+          value: RuleValue.new(target.value.version, matched_value),
         )
 
         return Flag.new(
           version: flag.version,
-          type:    flag.type,
-          key:     flag.key,
-          name:    flag.name,
-          target:  new_target,
-          rules:   rules
+          type: flag.type,
+          key: flag.key,
+          name: flag.name,
+          target: new_target,
+          rules: rules,
         )
       end
 
@@ -204,11 +204,11 @@ module Zenmanage
       else
         Flag.new(
           version: flag.version,
-          type:    flag.type,
-          key:     flag.key,
-          name:    flag.name,
-          target:  target,
-          rules:   rules
+          type: flag.type,
+          key: flag.key,
+          name: flag.name,
+          target: target,
+          rules: rules,
         )
       end
     end
@@ -221,7 +221,7 @@ module Zenmanage
                       end
 
       target = Target.new(
-        value: RuleValue.new("default", wrapped)
+        value: RuleValue.new("default", wrapped),
       )
 
       Flag.new(version: "default", type: type, key: key, name: key, target: target)

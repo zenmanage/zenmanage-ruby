@@ -57,9 +57,7 @@ module Zenmanage
         return !!val unless val.nil?
 
         # For string values, return false if empty, true if non-empty
-        if raw.key?("string")
-          return !raw["string"].to_s.empty?
-        end
+        return !raw["string"].to_s.empty? if raw.key?("string")
 
         # For number values, return false if zero, true if non-zero
         if raw.key?("number")
@@ -74,6 +72,7 @@ module Zenmanage
         elsif first_val.is_a?(Numeric)
           return !first_val.zero?
         end
+
         return !!first_val
       end
 
@@ -83,6 +82,7 @@ module Zenmanage
       elsif raw.is_a?(Numeric)
         return !raw.zero?
       end
+
       !!raw
     end
 
@@ -159,12 +159,12 @@ module Zenmanage
 
       new(
         version: (data["version"] || data[:version] || "").to_s,
-        type:    (data["type"]    || data[:type]    || "boolean").to_s,
-        key:     (data["key"]     || data[:key]     || "").to_s,
-        name:    (data["name"]    || data[:name]    || "").to_s,
-        target:  Target.from_hash(data["target"] || data[:target] || {}),
-        rules:   rules,
-        rollout: rollout
+        type: (data["type"] || data[:type] || "boolean").to_s,
+        key: (data["key"] || data[:key] || "").to_s,
+        name: (data["name"] || data[:name] || "").to_s,
+        target: Target.from_hash(data["target"] || data[:target] || {}),
+        rules: rules,
+        rollout: rollout,
       )
     end
 
@@ -172,11 +172,11 @@ module Zenmanage
     def to_h
       h = {
         "version" => @version,
-        "type"    => @type,
-        "key"     => @key,
-        "name"    => @name,
-        "target"  => @target.to_h,
-        "rules"   => @rules.map(&:to_h)
+        "type" => @type,
+        "key" => @key,
+        "name" => @name,
+        "target" => @target.to_h,
+        "rules" => @rules.map(&:to_h),
       }
       h["rollout"] = @rollout.to_h if @rollout
       h

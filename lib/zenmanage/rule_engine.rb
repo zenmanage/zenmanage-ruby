@@ -12,18 +12,24 @@ module Zenmanage
   # `gt`, `gte`, `lt`, `lte`, `is_null`, `not_null`, `regex`, `not_regex`
   class RuleEngine
     OPERATORS = {
-      "equal"       => ->(a, e) { a == e },
-      "in"          => ->(a, e) { e.is_a?(Array) ? e.include?(a) : e == a },
-      "not_in"      => ->(a, e) { e.is_a?(Array) ? !e.include?(a) : e != a },
-      "gt"          => ->(a, e) { numeric?(a) && numeric?(e) && a.to_f > e.to_f },
-      "gte"         => ->(a, e) { numeric?(a) && numeric?(e) && a.to_f >= e.to_f },
-      "lt"          => ->(a, e) { numeric?(a) && numeric?(e) && a.to_f < e.to_f },
-      "lte"         => ->(a, e) { numeric?(a) && numeric?(e) && a.to_f <= e.to_f },
-      "isnull"      => ->(a, _e) { a.nil? },
-      "contains"    => ->(a, e) { a.is_a?(String) && e.is_a?(String) && a.include?(e) },
-      "startswith"  => ->(a, e) { a.is_a?(String) && e.is_a?(String) && a.start_with?(e) },
-      "endswith"    => ->(a, e) { a.is_a?(String) && e.is_a?(String) && a.end_with?(e) },
-      "regex"       => ->(a, e) { a.is_a?(String) && Regexp.new(e).match?(a) rescue false }
+      "equal" => ->(a, e) { a == e },
+      "in" => ->(a, e) { e.is_a?(Array) ? e.include?(a) : e == a },
+      "not_in" => ->(a, e) { e.is_a?(Array) ? !e.include?(a) : e != a },
+      "gt" => ->(a, e) { numeric?(a) && numeric?(e) && a.to_f > e.to_f },
+      "gte" => ->(a, e) { numeric?(a) && numeric?(e) && a.to_f >= e.to_f },
+      "lt" => ->(a, e) { numeric?(a) && numeric?(e) && a.to_f < e.to_f },
+      "lte" => ->(a, e) { numeric?(a) && numeric?(e) && a.to_f <= e.to_f },
+      "isnull" => ->(a, _e) { a.nil? },
+      "contains" => ->(a, e) { a.is_a?(String) && e.is_a?(String) && a.include?(e) },
+      "startswith" => ->(a, e) { a.is_a?(String) && e.is_a?(String) && a.start_with?(e) },
+      "endswith" => ->(a, e) { a.is_a?(String) && e.is_a?(String) && a.end_with?(e) },
+      "regex" => lambda { |a, e|
+        begin
+          a.is_a?(String) && Regexp.new(e).match?(a)
+        rescue StandardError
+          false
+        end
+      },
     }.freeze
 
     private_constant :OPERATORS
@@ -70,6 +76,7 @@ module Zenmanage
         values_to_check = condition.values.filter_map do |cv|
           # Include value if type is nil or matches context type
           next if cv.type && !cv.type.empty? && cv.type != context_type
+
           cv.identifier
         end
         return apply_operator(condition.comparer, identifier, values_to_check)
@@ -108,6 +115,7 @@ module Zenmanage
         condition_identifiers.any? do |cid|
           op = OPERATORS[base]
           next false unless op
+
           op.call(attr_val, cid)
         end
       end
@@ -146,16 +154,15 @@ module Zenmanage
       [op, negate]
     end
 
+    # Called from the OPERATORS lambdas, whose +self+ is this class (they are
+    # defined in the class body), so an implicit-receiver call reaches it even
+    # though it is a private class method.
     def self.numeric?(val)
       Float(val)
       true
     rescue ArgumentError, TypeError
       false
     end
-
-    # Make numeric? available to lambdas via delegation
-    def numeric?(val)
-      self.class.numeric?(val)
-    end
+    private_class_method :numeric?
   end
 end

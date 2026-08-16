@@ -27,10 +27,11 @@ Layout/LineLength:
   AllowedPatterns:
     - '\A\s*#'
 
-# Block length — spec files tend to be longer
+# Block length — spec files and the gemspec block tend to be longer
 Metrics/BlockLength:
   Exclude:
     - "spec/**/*"
+    - "*.gemspec"
 
 Metrics/MethodLength:
   Max: 30
@@ -40,6 +41,31 @@ Metrics/ClassLength:
 
 Metrics/AbcSize:
   Max: 30
+
+# Keyword arguments don't carry the call-site readability cost that positional
+# arguments do — the SDK's constructors are all keyword-only.
+Metrics/ParameterLists:
+  CountKeywordArgs: false
+
+# Development dependencies are declared in the gemspec, not the Gemfile.
+Gemspec/DevelopmentDependencies:
+  EnforcedStyle: gemspec
+
+# Public API names are fixed by cross-SDK consistency and can't be renamed
+# without a breaking change: ApiClient#get_rules, Flag#as_bool.
+Naming/AccessorMethodName:
+  Exclude:
+    - "lib/zenmanage/api_client.rb"
+
+Naming/PredicateMethod:
+  Exclude:
+    - "lib/zenmanage/flag.rb"
+
+# Zenmanage.configure yields an OpenStruct so callers can set any config
+# attribute in the block; replacing it would change that public behaviour.
+Style/OpenStructUse:
+  Exclude:
+    - "lib/zenmanage.rb"
 
 # Guard clause style
 Style/GuardClause:

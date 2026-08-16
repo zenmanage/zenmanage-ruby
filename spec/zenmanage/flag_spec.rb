@@ -4,15 +4,15 @@ RSpec.describe Zenmanage::Flag do
   def flag_hash(type:, value_key:, value:)
     {
       "version" => "1",
-      "type"    => type,
-      "key"     => "test-flag",
-      "name"    => "Test Flag",
-      "target"  => {
-        "version"     => "1",
-        "expiredAt"   => nil,
+      "type" => type,
+      "key" => "test-flag",
+      "name" => "Test Flag",
+      "target" => {
+        "version" => "1",
+        "expiredAt" => nil,
         "publishedAt" => "2024-01-01T00:00:00Z",
         "scheduledAt" => nil,
-        "value"       => { "version" => "1", "value" => { value_key => value } },
+        "value" => { "version" => "1", "value" => { value_key => value } },
       },
       "rules" => [],
     }

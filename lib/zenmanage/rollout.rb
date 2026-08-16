@@ -27,21 +27,21 @@ module Zenmanage
       rules = (rules_data.is_a?(Array) ? rules_data : [rules_data]).map { |r| Rule.from_hash(r) }
 
       new(
-        target:     Target.from_hash(data["target"] || data[:target] || {}),
-        rules:      rules,
+        target: Target.from_hash(data["target"] || data[:target] || {}),
+        rules: rules,
         percentage: (data["percentage"] || data[:percentage] || 0).to_i,
-        salt:       (data["salt"] || data[:salt] || "").to_s,
-        status:     (data["status"] || data[:status] || "active").to_s
+        salt: (data["salt"] || data[:salt] || "").to_s,
+        status: (data["status"] || data[:status] || "active").to_s,
       )
     end
 
     def to_h
       {
-        "target"     => @target.to_h,
-        "rules"      => @rules.map(&:to_h),
+        "target" => @target.to_h,
+        "rules" => @rules.map(&:to_h),
         "percentage" => @percentage,
-        "salt"       => @salt,
-        "status"     => @status
+        "salt" => @salt,
+        "status" => @status,
       }
     end
   end

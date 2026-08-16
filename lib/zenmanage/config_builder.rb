@@ -54,19 +54,19 @@ module Zenmanage
     def self.from_environment
       builder = new
 
-      token = ENV["ZENMANAGE_ENVIRONMENT_TOKEN"]
+      token = ENV.fetch("ZENMANAGE_ENVIRONMENT_TOKEN", nil)
       builder.with_environment_token(token) if token && !token.empty?
 
-      cache_ttl = ENV["ZENMANAGE_CACHE_TTL"]
-      builder.with_cache_ttl(cache_ttl.to_i) if cache_ttl && cache_ttl.match?(/\A\d+\z/)
+      cache_ttl = ENV.fetch("ZENMANAGE_CACHE_TTL", nil)
+      builder.with_cache_ttl(cache_ttl.to_i) if cache_ttl&.match?(/\A\d+\z/)
 
-      cache_backend = ENV["ZENMANAGE_CACHE_BACKEND"]
+      cache_backend = ENV.fetch("ZENMANAGE_CACHE_BACKEND", nil)
       builder.with_cache_backend(cache_backend) if cache_backend && !cache_backend.empty?
 
-      cache_dir = ENV["ZENMANAGE_CACHE_DIR"]
+      cache_dir = ENV.fetch("ZENMANAGE_CACHE_DIR", nil)
       builder.with_cache_directory(cache_dir) if cache_dir && !cache_dir.empty?
 
-      usage_reporting = ENV["ZENMANAGE_ENABLE_USAGE_REPORTING"]
+      usage_reporting = ENV.fetch("ZENMANAGE_ENABLE_USAGE_REPORTING", nil)
       if usage_reporting
         case usage_reporting.downcase
         when "true", "1"  then builder.with_usage_reporting(true)
@@ -74,7 +74,7 @@ module Zenmanage
         end
       end
 
-      api_endpoint = ENV["ZENMANAGE_API_ENDPOINT"]
+      api_endpoint = ENV.fetch("ZENMANAGE_API_ENDPOINT", nil)
       builder.with_api_endpoint(api_endpoint) if api_endpoint && !api_endpoint.empty?
 
       builder
@@ -177,15 +177,15 @@ module Zenmanage
     # @raise [ConfigurationError] if validation fails
     def build
       Configuration.new(
-        environment_token:      @environment_token || "",
-        cache_ttl:              @cache_ttl,
-        cache_backend:          @cache_backend,
-        cache_directory:        @cache_directory,
+        environment_token: @environment_token || "",
+        cache_ttl: @cache_ttl,
+        cache_backend: @cache_backend,
+        cache_directory: @cache_directory,
         enable_usage_reporting: @enable_usage_reporting,
-        api_endpoint:           @api_endpoint,
-        sdk_version:            @sdk_version,
-        client_agent:           @client_agent,
-        logger:                 @logger
+        api_endpoint: @api_endpoint,
+        sdk_version: @sdk_version,
+        client_agent: @client_agent,
+        logger: @logger,
       )
     end
   end

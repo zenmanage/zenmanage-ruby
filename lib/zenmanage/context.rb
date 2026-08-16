@@ -33,7 +33,7 @@ module Zenmanage
     end
 
     # @deprecated Use {#identifier} instead.
-    alias_method :id, :identifier
+    alias id identifier
 
     # Create a simple context with an identifier and optional name.
     #
@@ -113,7 +113,7 @@ module Zenmanage
       result
     end
 
-    alias_method :as_json, :to_h
+    alias as_json to_h
 
     # @return [String]
     def to_s

@@ -11,9 +11,9 @@
 require_relative "../lib/zenmanage"
 
 config = Zenmanage::ConfigBuilder.create
-  .with_environment_token(ENV.fetch("ZENMANAGE_ENVIRONMENT_TOKEN", "srv_demo_token"))
-  .with_cache_backend("null")
-  .build
+                                 .with_environment_token(ENV.fetch("ZENMANAGE_ENVIRONMENT_TOKEN", "srv_demo_token"))
+                                 .with_cache_backend("null")
+                                 .build
 
 client = Zenmanage::Client.new(config)
 
@@ -38,7 +38,7 @@ puts "\n=== DefaultsCollection ==="
 defaults = Zenmanage::DefaultsCollection.from_hash(
   "feature-a" => true,
   "feature-b" => "variant-b",
-  "feature-c" => 42
+  "feature-c" => 42,
 )
 
 flags = client.flags.with_defaults(defaults)
