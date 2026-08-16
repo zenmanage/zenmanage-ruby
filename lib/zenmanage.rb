@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "ostruct"
+
 require_relative "zenmanage/version"
 require_relative "zenmanage/errors"
 require_relative "zenmanage/configuration"
