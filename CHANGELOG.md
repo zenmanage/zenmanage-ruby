@@ -33,6 +33,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   CI's lint step can pass. No public API changed.
 - Extracted `Zenmanage::HashAccess` for the String-or-Symbol key reads every `.from_hash`
   performs, and simplified the deserializers and rule evaluation around it.
+- Added a `.gitignore` and untracked the build artifacts the repo had been versioning
+  (`vendor/bundle/`, `coverage/`, `.rspec_status`). The published gem is unaffected —
+  the gemspec builds `spec.files` from an explicit glob.
 
 ## [1.0.0] — 2024-01-01
 
