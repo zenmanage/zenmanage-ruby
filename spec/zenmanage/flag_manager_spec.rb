@@ -297,6 +297,31 @@ RSpec.describe Zenmanage::FlagManager do
 
       expect(flags.map(&:key)).to eq(["good-flag"])
     end
+
+    # Valid JSON of the wrong shape is as unusable as malformed JSON, and must
+    # fall through to the API rather than leaving @flags unset.
+    it "falls back to the API when the cached JSON is not an object" do
+      memory_cache.set(described_class::CACHE_KEY, "[1, 2, 3]", 3600)
+      stub_api_with([build_boolean_flag(key: "from-api")])
+
+      expect(cached_manager.all.map(&:key)).to eq(["from-api"])
+      expect(WebMock).to have_requested(:get, "#{api_url}/v1/flag-json")
+    end
+
+    it "falls back to the API when the cached object has no flags array" do
+      memory_cache.set(described_class::CACHE_KEY, { "version" => "1", "flags" => "nope" }.to_json, 3600)
+      stub_api_with([build_boolean_flag(key: "from-api")])
+
+      expect(cached_manager.all.map(&:key)).to eq(["from-api"])
+      expect(WebMock).to have_requested(:get, "#{api_url}/v1/flag-json")
+    end
+
+    it "treats an empty cached flags array as a usable cache" do
+      memory_cache.set(described_class::CACHE_KEY, { "version" => "1", "flags" => [] }.to_json, 3600)
+
+      expect(cached_manager.all).to eq([])
+      expect(WebMock).not_to have_requested(:get, "#{api_url}/v1/flag-json")
+    end
   end
 
   describe "loading rules from the API" do

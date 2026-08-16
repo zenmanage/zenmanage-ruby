@@ -54,31 +54,34 @@ module Zenmanage
     def self.from_environment
       builder = new
 
-      token = ENV.fetch("ZENMANAGE_ENVIRONMENT_TOKEN", nil)
-      builder.with_environment_token(token) if token && !token.empty?
-
-      cache_ttl = ENV.fetch("ZENMANAGE_CACHE_TTL", nil)
-      builder.with_cache_ttl(cache_ttl.to_i) if cache_ttl&.match?(/\A\d+\z/)
-
-      cache_backend = ENV.fetch("ZENMANAGE_CACHE_BACKEND", nil)
-      builder.with_cache_backend(cache_backend) if cache_backend && !cache_backend.empty?
-
-      cache_dir = ENV.fetch("ZENMANAGE_CACHE_DIR", nil)
-      builder.with_cache_directory(cache_dir) if cache_dir && !cache_dir.empty?
-
-      usage_reporting = ENV.fetch("ZENMANAGE_ENABLE_USAGE_REPORTING", nil)
-      if usage_reporting
-        case usage_reporting.downcase
-        when "true", "1"  then builder.with_usage_reporting(true)
-        when "false", "0" then builder.with_usage_reporting(false)
-        end
+      with_env("ZENMANAGE_ENVIRONMENT_TOKEN") { |v| builder.with_environment_token(v) }
+      with_env("ZENMANAGE_CACHE_TTL") { |v| builder.with_cache_ttl(v.to_i) if v.match?(/\A\d+\z/) }
+      with_env("ZENMANAGE_CACHE_BACKEND") { |v| builder.with_cache_backend(v) }
+      with_env("ZENMANAGE_CACHE_DIR") { |v| builder.with_cache_directory(v) }
+      with_env("ZENMANAGE_API_ENDPOINT") { |v| builder.with_api_endpoint(v) }
+      with_env("ZENMANAGE_ENABLE_USAGE_REPORTING") do |v|
+        enabled = env_boolean(v)
+        builder.with_usage_reporting(enabled) unless enabled.nil?
       end
-
-      api_endpoint = ENV.fetch("ZENMANAGE_API_ENDPOINT", nil)
-      builder.with_api_endpoint(api_endpoint) if api_endpoint && !api_endpoint.empty?
 
       builder
     end
+
+    # Yield the named environment variable, but only when it is set and non-empty.
+    def self.with_env(name)
+      value = ENV.fetch(name, nil)
+      yield value if value && !value.empty?
+    end
+    private_class_method :with_env
+
+    # @return [Boolean, nil] nil when the value isn't a recognised boolean
+    def self.env_boolean(value)
+      case value.downcase
+      when "true", "1"  then true
+      when "false", "0" then false
+      end
+    end
+    private_class_method :env_boolean
 
     # Set the environment token (required).
     #

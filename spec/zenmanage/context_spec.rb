@@ -56,6 +56,44 @@ RSpec.describe Zenmanage::Context do
       ctx = described_class.from_hash(hash)
       expect(ctx.attribute("plan").values).to eq(["enterprise"])
     end
+
+    it "defaults type to user" do
+      expect(described_class.from_hash({}).type).to eq("user")
+    end
+
+    it "accepts Symbol keys" do
+      ctx = described_class.from_hash(type: "org", identifier: "org-1", name: "Acme")
+      expect([ctx.type, ctx.identifier, ctx.name]).to eq(%w[org org-1 Acme])
+    end
+
+    it "parses attribute values given as wrapper hashes" do
+      ctx = described_class.from_hash("attributes" => [{ "key" => "plan", "values" => [{ "value" => "pro" }] }])
+      expect(ctx.attribute("plan").values).to eq(["pro"])
+    end
+
+    it "wraps a single attribute given outside an array" do
+      ctx = described_class.from_hash("attributes" => { "key" => "plan", "values" => ["pro"] })
+      expect(ctx.attribute("plan").values).to eq(["pro"])
+    end
+
+    it "skips attribute entries that are not hashes" do
+      ctx = described_class.from_hash("attributes" => ["plan", { "key" => "tier", "values" => ["gold"] }])
+      expect(ctx.attributes.map(&:key)).to eq(["tier"])
+    end
+
+    it "skips attributes with no key" do
+      ctx = described_class.from_hash("attributes" => [{ "values" => ["pro"] }])
+      expect(ctx.attributes).to be_empty
+    end
+
+    it "skips attributes that resolve to no values" do
+      ctx = described_class.from_hash("attributes" => [{ "key" => "plan", "values" => [] }])
+      expect(ctx.attributes).to be_empty
+    end
+
+    it "leaves attributes empty when absent" do
+      expect(described_class.from_hash({}).attributes).to be_empty
+    end
   end
 
   describe "#add_attribute" do

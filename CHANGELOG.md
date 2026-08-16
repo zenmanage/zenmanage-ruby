@@ -17,10 +17,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `X-Default-Value` → `X-ZEN-DEFAULT-VALUE`
   - The API still accepts the old header names as legacy aliases, so this is non-breaking.
 
+- The gemspec now declares `required_ruby_version >= 3.0`, which it previously left unset.
+
 ### Fixed
 
 - `Zenmanage.configure` raised `NameError: uninitialized constant OpenStruct` on any Ruby
   where `ostruct` wasn't already loaded elsewhere, since the gem never required it directly.
+- `FilesystemCache#delete` no longer checks `File.exist?` before deleting, closing a race
+  where a concurrently removed entry would raise `Errno::ENOENT` out of the cache.
+
+### Internal
+
+- Fixed the RuboCop configuration (it never set `Style/StringLiterals` to `double_quotes`,
+  against the codebase's actual style) and cleared all 2,368 resulting lint offenses, so
+  CI's lint step can pass. No public API changed.
+- Extracted `Zenmanage::HashAccess` for the String-or-Symbol key reads every `.from_hash`
+  performs, and simplified the deserializers and rule evaluation around it.
 
 ## [1.0.0] — 2024-01-01
 

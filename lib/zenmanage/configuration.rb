@@ -64,22 +64,7 @@ module Zenmanage
     private
 
     def validate!
-      raise ConfigurationError, "environment_token is required" if environment_token.nil? || environment_token.empty?
-
-      if environment_token.start_with?(CLIENT_KEY_PREFIX)
-        raise ConfigurationError,
-              "client-side tokens (cli_) are not supported for server-side SDKs. Use a server token (srv_)."
-      end
-
-      if environment_token.start_with?(MOBILE_KEY_PREFIX)
-        raise ConfigurationError,
-              "client-side tokens (mob_) are not supported for server-side SDKs. Use a server token (srv_)."
-      end
-
-      unless environment_token.start_with?(SERVER_KEY_PREFIX)
-        raise ConfigurationError,
-              "Invalid environment token for Ruby SDK. Expected a case-sensitive server key prefixed with srv_."
-      end
+      validate_environment_token!
 
       raise ConfigurationError, "cache_ttl must be non-negative" unless cache_ttl >= 0
 
@@ -90,6 +75,22 @@ module Zenmanage
       return unless cache_backend == "filesystem" && (cache_directory.nil? || cache_directory.empty?)
 
       raise ConfigurationError, "cache_directory is required for filesystem cache backend"
+    end
+
+    def validate_environment_token!
+      raise ConfigurationError, "environment_token is required" if environment_token.nil? || environment_token.empty?
+
+      [CLIENT_KEY_PREFIX, MOBILE_KEY_PREFIX].each do |prefix|
+        next unless environment_token.start_with?(prefix)
+
+        raise ConfigurationError,
+              "client-side tokens (#{prefix}) are not supported for server-side SDKs. Use a server token (srv_)."
+      end
+
+      return if environment_token.start_with?(SERVER_KEY_PREFIX)
+
+      raise ConfigurationError,
+            "Invalid environment token for Ruby SDK. Expected a case-sensitive server key prefixed with srv_."
     end
   end
 
