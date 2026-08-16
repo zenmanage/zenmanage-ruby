@@ -14,6 +14,13 @@ Style/FrozenStringLiteralComment:
   Enabled: true
   EnforcedStyle: always
 
+# String literals — the codebase consistently uses double quotes
+Style/StringLiterals:
+  EnforcedStyle: double_quotes
+
+Style/StringLiteralsInInterpolation:
+  EnforcedStyle: double_quotes
+
 # Line length — allow up to 120 chars for readability
 Layout/LineLength:
   Max: 120
