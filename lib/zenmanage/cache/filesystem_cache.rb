@@ -15,6 +15,7 @@ module Zenmanage
       # @param directory [String] path to the cache directory
       # @raise [CacheError] if the directory cannot be created
       def initialize(directory)
+        super()
         @directory = directory
         FileUtils.mkdir_p(@directory)
       rescue SystemCallError => e
@@ -31,7 +32,11 @@ module Zenmanage
         data = JSON.parse(raw)
 
         if data["expires_at"] && data["expires_at"] < Time.now.to_f
-          File.delete(path) rescue nil
+          begin
+            File.delete(path)
+          rescue StandardError
+            nil
+          end
           return nil
         end
 
@@ -54,8 +59,9 @@ module Zenmanage
 
       # @param key [String]
       def delete(key)
-        path = cache_path(key)
-        File.delete(path) if File.exist?(path)
+        File.delete(cache_path(key))
+      rescue Errno::ENOENT
+        nil
       rescue SystemCallError => e
         raise CacheError, "Failed to delete cache entry '#{key}': #{e.message}"
       end
@@ -63,7 +69,9 @@ module Zenmanage
       # Remove all cached entries in the cache directory.
       def clear
         Dir.glob(File.join(@directory, "*.zen_cache")).each do |f|
-          File.delete(f) rescue nil
+          File.delete(f)
+        rescue StandardError
+          nil
         end
       end
 

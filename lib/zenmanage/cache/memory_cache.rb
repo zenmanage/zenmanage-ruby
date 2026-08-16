@@ -16,6 +16,7 @@ module Zenmanage
       Entry = Struct.new(:value, :expires_at)
 
       def initialize
+        super
         @store = {}
         @mutex = Mutex.new
       end

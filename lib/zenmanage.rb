@@ -4,6 +4,7 @@ require "ostruct"
 
 require_relative "zenmanage/version"
 require_relative "zenmanage/errors"
+require_relative "zenmanage/hash_access"
 require_relative "zenmanage/configuration"
 require_relative "zenmanage/config_builder"
 require_relative "zenmanage/attribute"
@@ -62,21 +63,21 @@ module Zenmanage
     def initialize(config)
       cache       = build_cache(config)
       api_client  = ApiClient.new(
-        environment_token:      config.environment_token,
-        api_endpoint:           config.api_endpoint,
-        logger:                 config.logger,
+        environment_token: config.environment_token,
+        api_endpoint: config.api_endpoint,
+        logger: config.logger,
         enable_usage_reporting: config.usage_reporting_enabled?,
-        sdk_version:            config.sdk_version,
-        client_agent:           config.client_agent
+        sdk_version: config.sdk_version,
+        client_agent: config.client_agent,
       )
       rule_engine = RuleEngine.new
 
       @flag_manager = FlagManager.new(
-        api_client:  api_client,
-        cache:       cache,
+        api_client: api_client,
+        cache: cache,
         rule_engine: rule_engine,
-        cache_ttl:   config.cache_ttl,
-        logger:      config.logger
+        cache_ttl: config.cache_ttl,
+        logger: config.logger,
       )
     end
 
@@ -110,14 +111,11 @@ module Zenmanage
     # The globally configured client (used by Rails helpers).
     #
     # @return [Client, nil]
-    attr_reader :client
+    attr_accessor :client
 
     # Set the global client.
     #
     # @param client [Client]
-    def client=(new_client)
-      @client = new_client
-    end
 
     # @return [Boolean]
     def client_configured?
@@ -133,28 +131,28 @@ module Zenmanage
     #   end
     def configure
       config_proxy = OpenStruct.new(
-        environment_token:      nil,
-        cache_ttl:              Configuration::DEFAULT_CACHE_TTL,
-        cache_backend:          Configuration::DEFAULT_CACHE_BACKEND,
-        cache_directory:        nil,
+        environment_token: nil,
+        cache_ttl: Configuration::DEFAULT_CACHE_TTL,
+        cache_backend: Configuration::DEFAULT_CACHE_BACKEND,
+        cache_directory: nil,
         enable_usage_reporting: true,
-        api_endpoint:           Configuration::DEFAULT_API_ENDPOINT,
-        sdk_version:            nil,
-        client_agent:           nil,
-        logger:                 nil
+        api_endpoint: Configuration::DEFAULT_API_ENDPOINT,
+        sdk_version: nil,
+        client_agent: nil,
+        logger: nil,
       )
       yield config_proxy
 
       config = Configuration.new(
-        environment_token:      config_proxy.environment_token || "",
-        cache_ttl:              config_proxy.cache_ttl,
-        cache_backend:          config_proxy.cache_backend,
-        cache_directory:        config_proxy.cache_directory,
+        environment_token: config_proxy.environment_token || "",
+        cache_ttl: config_proxy.cache_ttl,
+        cache_backend: config_proxy.cache_backend,
+        cache_directory: config_proxy.cache_directory,
         enable_usage_reporting: config_proxy.enable_usage_reporting,
-        api_endpoint:           config_proxy.api_endpoint,
-        sdk_version:            config_proxy.sdk_version,
-        client_agent:           config_proxy.client_agent,
-        logger:                 config_proxy.logger
+        api_endpoint: config_proxy.api_endpoint,
+        sdk_version: config_proxy.sdk_version,
+        client_agent: config_proxy.client_agent,
+        logger: config_proxy.logger,
       )
 
       @client = Client.new(config)

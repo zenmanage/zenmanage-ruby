@@ -18,7 +18,7 @@ module Zenmanage
     class Railtie < ::Rails::Railtie
       config.zenmanage = ActiveSupport::OrderedOptions.new
 
-      initializer "zenmanage.configure" do |app|
+      initializer "zenmanage.configure" do |_app|
         # If the user has called Zenmanage.configure, the client is already set.
         # Otherwise try to build one from Rails config or environment variables.
         unless Zenmanage.client_configured?
@@ -35,7 +35,7 @@ module Zenmanage
         if Zenmanage.client_configured?
           app.middleware.use(
             Zenmanage::Rails::Middleware,
-            Zenmanage.client
+            Zenmanage.client,
           )
         end
       end

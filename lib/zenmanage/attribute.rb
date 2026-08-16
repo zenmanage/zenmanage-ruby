@@ -29,12 +29,12 @@ module Zenmanage
     # @return [Hash]
     def to_h
       {
-        "key"    => @key,
-        "values" => @values.map { |v| { "value" => v } }
+        "key" => @key,
+        "values" => @values.map { |v| { "value" => v } },
       }
     end
 
-    alias_method :as_json, :to_h
+    alias as_json to_h
 
     # @return [String] e.g. `"plan:pro,enterprise"`
     def to_s
@@ -44,16 +44,7 @@ module Zenmanage
     # @param data [Hash]
     # @return [Attribute]
     def self.from_hash(data)
-      key = data["key"] || data[:key] || ""
-      values_raw = data["values"] || data[:values] || []
-      values_array = values_raw.is_a?(Array) ? values_raw : [values_raw]
-      values = values_array.filter_map do |v|
-        case v
-        when Hash   then (v["value"] || v[:value])&.to_s
-        when String then v
-        end
-      end
-      new(key, values)
+      new(HashAccess.value(data, :key, ""), HashAccess.attribute_values(data))
     end
   end
 end

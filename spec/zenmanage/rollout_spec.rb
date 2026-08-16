@@ -4,11 +4,11 @@ RSpec.describe Zenmanage::Rollout do
   describe "#initialize" do
     subject(:rollout) do
       described_class.new(
-        target:     Zenmanage::Target.new(value: Zenmanage::RuleValue.new("1", { "boolean" => true })),
-        rules:      [],
+        target: Zenmanage::Target.new(value: Zenmanage::RuleValue.new("1", { "boolean" => true })),
+        rules: [],
         percentage: "50",
-        salt:       :my_salt,
-        status:     :active
+        salt: :my_salt,
+        status: :active,
       )
     end
 
@@ -42,20 +42,21 @@ RSpec.describe Zenmanage::Rollout do
       {
         "target" => {
           "version" => "1",
-          "value"   => { "version" => "1", "value" => { "boolean" => true } },
+          "value" => { "version" => "1", "value" => { "boolean" => true } },
         },
         "rules" => [
           {
-            "version"     => "1",
+            "version" => "1",
             "description" => "VIP users",
-            "position"    => 1,
-            "criteria"    => { "selector" => "attribute", "selectorSubtype" => "tier", "comparer" => "equal", "values" => [] },
-            "value"       => { "version" => "1", "value" => { "boolean" => false } },
+            "position" => 1,
+            "criteria" => { "selector" => "attribute", "selectorSubtype" => "tier", "comparer" => "equal",
+                            "values" => [] },
+            "value" => { "version" => "1", "value" => { "boolean" => false } },
           },
         ],
         "percentage" => 25,
-        "salt"       => "rollout-salt",
-        "status"     => "active",
+        "salt" => "rollout-salt",
+        "status" => "active",
       }
     end
 
@@ -88,11 +89,11 @@ RSpec.describe Zenmanage::Rollout do
 
     it "supports symbol keys" do
       symbol_data = {
-        target:     data["target"],
-        rules:      [],
+        target: data["target"],
+        rules: [],
         percentage: 75,
-        salt:       "sym-salt",
-        status:     "active",
+        salt: "sym-salt",
+        status: "active",
       }
       rollout = described_class.from_hash(symbol_data)
       expect(rollout.percentage).to eq(75)
@@ -112,11 +113,11 @@ RSpec.describe Zenmanage::Rollout do
   describe "#to_h" do
     it "round-trips via from_hash" do
       original_data = {
-        "target"     => { "version" => "1", "value" => { "version" => "1", "value" => { "boolean" => true } } },
-        "rules"      => [],
+        "target" => { "version" => "1", "value" => { "version" => "1", "value" => { "boolean" => true } } },
+        "rules" => [],
         "percentage" => 40,
-        "salt"       => "s",
-        "status"     => "active",
+        "salt" => "s",
+        "status" => "active",
       }
       rollout = described_class.from_hash(original_data)
       h       = rollout.to_h

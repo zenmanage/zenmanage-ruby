@@ -10,8 +10,8 @@ RSpec.describe Zenmanage::ConfigBuilder do
   describe "#build" do
     subject(:config) do
       described_class.create
-        .with_environment_token("srv_test_token")
-        .build
+                     .with_environment_token("srv_test_token")
+                     .build
     end
 
     it "creates a Configuration" do
@@ -76,7 +76,8 @@ RSpec.describe Zenmanage::ConfigBuilder do
 
   describe "#enable_usage_reporting" do
     it "enables usage reporting" do
-      config = described_class.create.with_environment_token("srv_token").with_usage_reporting(false).enable_usage_reporting.build
+      config = described_class.create.with_environment_token("srv_token")
+                              .with_usage_reporting(false).enable_usage_reporting.build
       expect(config.usage_reporting_enabled?).to be(true)
     end
   end
@@ -96,7 +97,7 @@ RSpec.describe Zenmanage::ConfigBuilder do
         "ZENMANAGE_CACHE_BACKEND",
         "ZENMANAGE_CACHE_DIR",
         "ZENMANAGE_ENABLE_USAGE_REPORTING",
-        "ZENMANAGE_API_ENDPOINT"
+        "ZENMANAGE_API_ENDPOINT",
       )
       example.run
     ensure

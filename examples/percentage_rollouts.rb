@@ -22,9 +22,9 @@ end
 
 # Demonstrate with a live client ──────────────────────────────────────────────
 config = Zenmanage::ConfigBuilder.create
-  .with_environment_token(ENV.fetch("ZENMANAGE_ENVIRONMENT_TOKEN", "srv_demo_token"))
-  .with_cache_backend("null")
-  .build
+                                 .with_environment_token(ENV.fetch("ZENMANAGE_ENVIRONMENT_TOKEN", "srv_demo_token"))
+                                 .with_cache_backend("null")
+                                 .build
 
 client = Zenmanage::Client.new(config)
 

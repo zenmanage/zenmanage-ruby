@@ -12,18 +12,24 @@ module Zenmanage
   # `gt`, `gte`, `lt`, `lte`, `is_null`, `not_null`, `regex`, `not_regex`
   class RuleEngine
     OPERATORS = {
-      "equal"       => ->(a, e) { a == e },
-      "in"          => ->(a, e) { e.is_a?(Array) ? e.include?(a) : e == a },
-      "not_in"      => ->(a, e) { e.is_a?(Array) ? !e.include?(a) : e != a },
-      "gt"          => ->(a, e) { numeric?(a) && numeric?(e) && a.to_f > e.to_f },
-      "gte"         => ->(a, e) { numeric?(a) && numeric?(e) && a.to_f >= e.to_f },
-      "lt"          => ->(a, e) { numeric?(a) && numeric?(e) && a.to_f < e.to_f },
-      "lte"         => ->(a, e) { numeric?(a) && numeric?(e) && a.to_f <= e.to_f },
-      "isnull"      => ->(a, _e) { a.nil? },
-      "contains"    => ->(a, e) { a.is_a?(String) && e.is_a?(String) && a.include?(e) },
-      "startswith"  => ->(a, e) { a.is_a?(String) && e.is_a?(String) && a.start_with?(e) },
-      "endswith"    => ->(a, e) { a.is_a?(String) && e.is_a?(String) && a.end_with?(e) },
-      "regex"       => ->(a, e) { a.is_a?(String) && Regexp.new(e).match?(a) rescue false }
+      "equal" => ->(a, e) { a == e },
+      "in" => ->(a, e) { e.is_a?(Array) ? e.include?(a) : e == a },
+      "not_in" => ->(a, e) { e.is_a?(Array) ? !e.include?(a) : e != a },
+      "gt" => ->(a, e) { numeric?(a) && numeric?(e) && a.to_f > e.to_f },
+      "gte" => ->(a, e) { numeric?(a) && numeric?(e) && a.to_f >= e.to_f },
+      "lt" => ->(a, e) { numeric?(a) && numeric?(e) && a.to_f < e.to_f },
+      "lte" => ->(a, e) { numeric?(a) && numeric?(e) && a.to_f <= e.to_f },
+      "isnull" => ->(a, _e) { a.nil? },
+      "contains" => ->(a, e) { a.is_a?(String) && e.is_a?(String) && a.include?(e) },
+      "startswith" => ->(a, e) { a.is_a?(String) && e.is_a?(String) && a.start_with?(e) },
+      "endswith" => ->(a, e) { a.is_a?(String) && e.is_a?(String) && a.end_with?(e) },
+      "regex" => lambda { |a, e|
+        begin
+          a.is_a?(String) && Regexp.new(e).match?(a)
+        rescue StandardError
+          false
+        end
+      },
     }.freeze
 
     private_constant :OPERATORS
@@ -63,25 +69,21 @@ module Zenmanage
       identifier = context.identifier
       return false if identifier.nil?
 
-      context_type = context.type
+      applicable = condition.values.reject { |cv| type_mismatch?(cv, context.type) }
 
-      # For "in" and "not_in" operators, check against all values at once
+      # "in" and "not_in" compare against all values at once
       if condition.comparer.start_with?("in")
-        values_to_check = condition.values.filter_map do |cv|
-          # Include value if type is nil or matches context type
-          next if cv.type && !cv.type.empty? && cv.type != context_type
-          cv.identifier
-        end
-        return apply_operator(condition.comparer, identifier, values_to_check)
+        return apply_operator(condition.comparer, identifier, applicable.map(&:identifier))
       end
 
-      # For other operators, check against each value
-      condition.values.any? do |cv|
-        # Skip values that require a different context type
-        next false if cv.type && !cv.type.empty? && cv.type != context_type
+      # Every other operator compares against each value in turn
+      applicable.any? { |cv| apply_operator(condition.comparer, identifier, cv.identifier) }
+    end
 
-        apply_operator(condition.comparer, identifier, cv.identifier)
-      end
+    # A condition value pinned to a different context type never applies.
+    def type_mismatch?(condition_value, context_type)
+      type = condition_value.type
+      !type.nil? && !type.empty? && type != context_type
     end
 
     def evaluate_attribute_condition(condition, context)
@@ -91,28 +93,26 @@ module Zenmanage
       attr = context.attribute(subtype)
       return false if attr.nil?
 
-      # Collect all condition identifier values
-      condition_identifiers = condition.values.map(&:identifier)
-
-      # Check if any attribute value matches any condition value
       base, negate = normalize_comparer(condition.comparer)
-
-      # For "in" and "not_in", check against all values at once
-      if base == "in"
-        result = condition_identifiers.any? { |cid| attr.values.any? { |av| av == cid } }
-        return negate ? !result : result
-      end
-
-      # For other operators, check if any attribute value matches
-      result = attr.values.any? do |attr_val|
-        condition_identifiers.any? do |cid|
-          op = OPERATORS[base]
-          next false unless op
-          op.call(attr_val, cid)
-        end
-      end
+      result = attribute_matches?(base, attr.values, condition.values.map(&:identifier))
 
       negate ? !result : result
+    end
+
+    # Whether any attribute value satisfies +base+ against any condition value.
+    def attribute_matches?(base, attribute_values, identifiers)
+      # "in" and "not_in" are plain membership rather than an OPERATORS lookup
+      return attribute_values.any? { |av| identifiers.include?(av) } if base == "in"
+
+      match_any?(base, attribute_values, identifiers)
+    end
+
+    # Whether any attribute value matches any condition value under +base+.
+    def match_any?(base, attribute_values, identifiers)
+      op = OPERATORS[base]
+      return false unless op
+
+      attribute_values.any? { |av| identifiers.any? { |cid| op.call(av, cid) } }
     end
 
     # Apply an operator, handling negation and normalisation.
@@ -146,16 +146,15 @@ module Zenmanage
       [op, negate]
     end
 
+    # Called from the OPERATORS lambdas, whose +self+ is this class (they are
+    # defined in the class body), so an implicit-receiver call reaches it even
+    # though it is a private class method.
     def self.numeric?(val)
       Float(val)
       true
     rescue ArgumentError, TypeError
       false
     end
-
-    # Make numeric? available to lambdas via delegation
-    def numeric?(val)
-      self.class.numeric?(val)
-    end
+    private_class_method :numeric?
   end
 end

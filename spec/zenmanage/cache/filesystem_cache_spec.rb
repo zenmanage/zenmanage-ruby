@@ -71,9 +71,9 @@ RSpec.describe Zenmanage::Cache::FilesystemCache do
 
   describe "with invalid directory" do
     it "raises CacheError" do
-      expect {
+      expect do
         described_class.new("/nonexistent/path/that/cannot/be/created_#{rand(999_999)}")
-      }.to raise_error(Zenmanage::CacheError)
+      end.to raise_error(Zenmanage::CacheError)
     end
   end
 end

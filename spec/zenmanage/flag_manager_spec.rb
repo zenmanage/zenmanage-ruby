@@ -11,31 +11,31 @@ RSpec.describe Zenmanage::FlagManager do
   let(:api_client) do
     Zenmanage::ApiClient.new(
       environment_token: token,
-      api_endpoint:      api_url,
+      api_endpoint: api_url,
     )
   end
 
   subject(:manager) do
     described_class.new(
-      api_client:  api_client,
-      cache:       cache,
+      api_client: api_client,
+      cache: cache,
       rule_engine: engine,
-      cache_ttl:   3600,
+      cache_ttl: 3600,
     )
   end
 
   def stub_api_with(flags)
     stub_request(:get, "#{api_url}/v1/flag-json")
       .to_return(
-        status:  200,
-        body:    { "data" => { "cdn" => cdn_url, "path" => cdn_path } }.to_json,
+        status: 200,
+        body: { "data" => { "cdn" => cdn_url, "path" => cdn_path } }.to_json,
         headers: { "Content-Type" => "application/json" },
       )
 
     stub_request(:get, "#{cdn_url}#{cdn_path}")
       .to_return(
-        status:  200,
-        body:    { "version" => "1", "flags" => flags }.to_json,
+        status: 200,
+        body: { "version" => "1", "flags" => flags }.to_json,
         headers: { "Content-Type" => "application/json" },
       )
   end
@@ -43,9 +43,9 @@ RSpec.describe Zenmanage::FlagManager do
   describe "#all" do
     it "returns all flags" do
       stub_api_with([
-        build_boolean_flag(key: "flag-a"),
-        build_string_flag(key: "flag-b"),
-      ])
+                      build_boolean_flag(key: "flag-a"),
+                      build_string_flag(key: "flag-b"),
+                    ])
 
       flags = manager.all
       expect(flags.map(&:key)).to contain_exactly("flag-a", "flag-b")
@@ -155,10 +155,10 @@ RSpec.describe Zenmanage::FlagManager do
 
     subject(:cached_manager) do
       described_class.new(
-        api_client:  api_client,
-        cache:       memory_cache,
+        api_client: api_client,
+        cache: memory_cache,
         rule_engine: engine,
-        cache_ttl:   3600,
+        cache_ttl: 3600,
       )
     end
 
@@ -175,27 +175,27 @@ RSpec.describe Zenmanage::FlagManager do
     let(:flag_data) do
       {
         "version" => "1",
-        "type"    => "string",
-        "key"     => "checkout-layout",
-        "name"    => "Checkout Layout",
-        "target"  => {
-          "version"     => "1",
-          "expiredAt"   => nil,
+        "type" => "string",
+        "key" => "checkout-layout",
+        "name" => "Checkout Layout",
+        "target" => {
+          "version" => "1",
+          "expiredAt" => nil,
           "publishedAt" => "2024-01-01T00:00:00Z",
           "scheduledAt" => nil,
-          "value"       => { "version" => "1", "value" => { "string" => "control" } },
+          "value" => { "version" => "1", "value" => { "string" => "control" } },
         },
         "rules" => [
           {
-            "version"     => "1",
+            "version" => "1",
             "description" => "Show variant to VIP users",
-            "position"    => 1,
-            "criteria"    => [
+            "position" => 1,
+            "criteria" => [
               {
-                "selector"        => "attribute",
+                "selector" => "attribute",
                 "selectorSubtype" => "tier",
-                "comparer"        => "equal",
-                "values"          => [{ "identifier" => "vip", "type" => "static" }],
+                "comparer" => "equal",
+                "values" => [{ "identifier" => "vip", "type" => "static" }],
               },
             ],
             "value" => { "version" => "1", "value" => { "string" => "variant" } },
@@ -226,18 +226,18 @@ RSpec.describe Zenmanage::FlagManager do
     let(:rollout_flag_data) do
       build_boolean_flag(key: "rollout-flag", enabled: false).merge(
         "rollout" => {
-          "target"     => {
-            "version"     => "1",
-            "expiredAt"   => nil,
+          "target" => {
+            "version" => "1",
+            "expiredAt" => nil,
             "publishedAt" => "2024-01-01T00:00:00Z",
             "scheduledAt" => nil,
-            "value"       => { "version" => "1", "value" => { "boolean" => true } },
+            "value" => { "version" => "1", "value" => { "boolean" => true } },
           },
-          "rules"      => [],
+          "rules" => [],
           "percentage" => 50,
-          "salt"       => "test-salt",
-          "status"     => "active",
-        }
+          "salt" => "test-salt",
+          "status" => "active",
+        },
       )
     end
 
@@ -261,15 +261,16 @@ RSpec.describe Zenmanage::FlagManager do
 
     subject(:cached_manager) do
       described_class.new(
-        api_client:  api_client,
-        cache:       memory_cache,
+        api_client: api_client,
+        cache: memory_cache,
         rule_engine: engine,
-        cache_ttl:   3600,
+        cache_ttl: 3600,
       )
     end
 
     it "loads flags from a pre-populated cache without hitting the API" do
-      memory_cache.set(described_class::CACHE_KEY, { "version" => "1", "flags" => [build_boolean_flag(key: "cached-flag")] }.to_json, 3600)
+      memory_cache.set(described_class::CACHE_KEY,
+                       { "version" => "1", "flags" => [build_boolean_flag(key: "cached-flag")] }.to_json, 3600)
 
       flags = cached_manager.all
 
@@ -295,6 +296,31 @@ RSpec.describe Zenmanage::FlagManager do
       flags = cached_manager.all
 
       expect(flags.map(&:key)).to eq(["good-flag"])
+    end
+
+    # Valid JSON of the wrong shape is as unusable as malformed JSON, and must
+    # fall through to the API rather than leaving @flags unset.
+    it "falls back to the API when the cached JSON is not an object" do
+      memory_cache.set(described_class::CACHE_KEY, "[1, 2, 3]", 3600)
+      stub_api_with([build_boolean_flag(key: "from-api")])
+
+      expect(cached_manager.all.map(&:key)).to eq(["from-api"])
+      expect(WebMock).to have_requested(:get, "#{api_url}/v1/flag-json")
+    end
+
+    it "falls back to the API when the cached object has no flags array" do
+      memory_cache.set(described_class::CACHE_KEY, { "version" => "1", "flags" => "nope" }.to_json, 3600)
+      stub_api_with([build_boolean_flag(key: "from-api")])
+
+      expect(cached_manager.all.map(&:key)).to eq(["from-api"])
+      expect(WebMock).to have_requested(:get, "#{api_url}/v1/flag-json")
+    end
+
+    it "treats an empty cached flags array as a usable cache" do
+      memory_cache.set(described_class::CACHE_KEY, { "version" => "1", "flags" => [] }.to_json, 3600)
+
+      expect(cached_manager.all).to eq([])
+      expect(WebMock).not_to have_requested(:get, "#{api_url}/v1/flag-json")
     end
   end
 

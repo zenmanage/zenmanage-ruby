@@ -58,6 +58,6 @@ module Zenmanage
       @defaults.dup
     end
 
-    alias_method :as_json, :to_h
+    alias as_json to_h
   end
 end

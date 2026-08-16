@@ -15,10 +15,10 @@ token = ENV.fetch("ZENMANAGE_ENVIRONMENT_TOKEN", "srv_demo_token")
 # ── Memory cache (default) ────────────────────────────────────────────────────
 puts "=== Memory Cache ==="
 memory_config = Zenmanage::ConfigBuilder.create
-  .with_environment_token(token)
-  .with_cache_backend("memory")
-  .with_cache_ttl(3600)
-  .build
+                                        .with_environment_token(token)
+                                        .with_cache_backend("memory")
+                                        .with_cache_ttl(3600)
+                                        .build
 
 memory_client = Zenmanage::Client.new(memory_config)
 puts "Flag: #{memory_client.flags.single("dark-mode", false).enabled?}"
@@ -29,11 +29,11 @@ puts "Flag: #{memory_client.flags.single("dark-mode", false).enabled?}"
 puts "\n=== Filesystem Cache ==="
 cache_dir = Dir.mktmpdir("zen_fs_cache_")
 fs_config = Zenmanage::ConfigBuilder.create
-  .with_environment_token(token)
-  .with_cache_backend("filesystem")
-  .with_cache_directory(cache_dir)
-  .with_cache_ttl(3600)
-  .build
+                                    .with_environment_token(token)
+                                    .with_cache_backend("filesystem")
+                                    .with_cache_directory(cache_dir)
+                                    .with_cache_ttl(3600)
+                                    .build
 
 fs_client = Zenmanage::Client.new(fs_config)
 puts "Flag (first call):  #{fs_client.flags.single("dark-mode", false).enabled?}"
@@ -48,9 +48,9 @@ FileUtils.rm_rf(cache_dir)
 # ── Null cache ────────────────────────────────────────────────────────────────
 puts "\n=== Null Cache ==="
 null_config = Zenmanage::ConfigBuilder.create
-  .with_environment_token(token)
-  .with_cache_backend("null")
-  .build
+                                      .with_environment_token(token)
+                                      .with_cache_backend("null")
+                                      .build
 
 null_client = Zenmanage::Client.new(null_config)
 puts "Flag: #{null_client.flags.single("dark-mode", false).enabled?}"

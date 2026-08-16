@@ -64,7 +64,7 @@ module Zenmanage
       end
 
       # Inline default takes priority over collection
-      if !default.nil?
+      unless default.nil?
         report_usage(key, usage_context, default)
         return create_flag_from_default(key, default)
       end
@@ -113,104 +113,99 @@ module Zenmanage
       return if @flags
 
       @mutex.synchronize do
-        return if @flags  # Double-checked locking
-
-        cached = @cache.get(CACHE_KEY)
-        if cached
-          @logger.debug("Loading rules from cache")
-          begin
-            data = JSON.parse(cached)
-            if data.is_a?(Hash) && data["flags"].is_a?(Array)
-              @flags = data["flags"].filter_map do |fd|
-                Flag.from_hash(fd)
-              rescue => e
-                @logger.warn("Failed to parse flag: #{e.message}")
-                nil
-              end
-              return
-            end
-          rescue JSON::ParserError => e
-            @logger.warn("Failed to parse cached rules: #{e.message}")
-          end
-        end
+        return if @flags # Double-checked locking
+        return if load_rules_from_cache
 
         load_rules_from_api
+      end
+    end
+
+    # @return [Boolean] whether the cache held usable rules
+    def load_rules_from_cache
+      cached = @cache.get(CACHE_KEY)
+      return false unless cached
+
+      @logger.debug("Loading rules from cache")
+      data = JSON.parse(cached)
+      return false unless data.is_a?(Hash) && data["flags"].is_a?(Array)
+
+      @flags = parse_flags(data["flags"], "Failed to parse flag")
+      true
+    rescue JSON::ParserError => e
+      @logger.warn("Failed to parse cached rules: #{e.message}")
+      false
+    end
+
+    # Build flags from their payloads, dropping (and logging) any that fail.
+    #
+    # @return [Array<Flag>]
+    def parse_flags(flag_data, error_prefix)
+      flag_data.filter_map do |fd|
+        Flag.from_hash(fd)
+      rescue StandardError => e
+        @logger.warn("#{error_prefix}: #{e.message}")
+        nil
       end
     end
 
     def load_rules_from_api
       @logger.info("Fetching rules from API")
       data   = @api_client.get_rules
-      @flags = data["flags"].filter_map do |fd|
-        Flag.from_hash(fd)
-      rescue => e
-        @logger.warn("Failed to parse flag from API: #{e.message}")
-        nil
-      end
+      @flags = parse_flags(data["flags"], "Failed to parse flag from API")
 
       @cache.set(CACHE_KEY, JSON.generate(data), @cache_ttl)
       @logger.info("Rules cached (#{@flags.length} flags, TTL: #{@cache_ttl}s)")
     end
 
     def evaluate_flag(flag)
-      rollout = flag.rollout
-      target  = flag.target
-      rules   = flag.rules
+      target, rules = rollout_selection(flag)
 
-      if rollout
-        identifier = @context.identifier
-        in_bucket  = RolloutBucket.in_bucket?(rollout.salt, identifier, rollout.percentage)
-
-        if in_bucket
-          target = rollout.target
-          rules  = rollout.rules
-        end
-      end
-
-      # Build a temporary flag object for rule evaluation with selected target/rules
-      eval_flag = Flag.new(
-        version: flag.version,
-        type:    flag.type,
-        key:     flag.key,
-        name:    flag.name,
-        target:  target,
-        rules:   rules
-      )
-
-      matched_value = @rule_engine.evaluate(eval_flag, @context)
-
-      if matched_value
-        new_target = Target.new(
-          version:      target.version,
-          expired_at:   target.expired_at,
-          published_at: target.published_at,
-          scheduled_at: target.scheduled_at,
-          value:        RuleValue.new(target.value.version, matched_value)
-        )
-
-        return Flag.new(
-          version: flag.version,
-          type:    flag.type,
-          key:     flag.key,
-          name:    flag.name,
-          target:  new_target,
-          rules:   rules
-        )
-      end
+      # Evaluate rules against a temporary flag carrying the selected target/rules
+      matched_value = @rule_engine.evaluate(flag_with(flag, target, rules), @context)
+      return flag_with(flag, target_valued(target, matched_value), rules) if matched_value
 
       # Return flag with selected target (rollout or original)
-      if target.equal?(flag.target)
-        flag
-      else
-        Flag.new(
-          version: flag.version,
-          type:    flag.type,
-          key:     flag.key,
-          name:    flag.name,
-          target:  target,
-          rules:   rules
-        )
-      end
+      return flag if target.equal?(flag.target)
+
+      flag_with(flag, target, rules)
+    end
+
+    # The target/rules pair to evaluate: the rollout's when the context falls
+    # inside the rollout bucket, otherwise the flag's own.
+    #
+    # @return [Array(Target, Array<Rule>)]
+    def rollout_selection(flag)
+      rollout   = flag.rollout
+      in_bucket = rollout && RolloutBucket.in_bucket?(rollout.salt, @context.identifier, rollout.percentage)
+
+      in_bucket ? [rollout.target, rollout.rules] : [flag.target, flag.rules]
+    end
+
+    # Copy +flag+'s identity onto a different target/rules pair.
+    #
+    # @return [Flag]
+    def flag_with(flag, target, rules)
+      Flag.new(
+        version: flag.version,
+        type: flag.type,
+        key: flag.key,
+        name: flag.name,
+        target: target,
+        rules: rules,
+      )
+    end
+
+    # Copy +target+ with the value a matching rule produced.
+    #
+    # @return [Target]
+    def target_valued(target, value)
+      Target.new(
+        version: target.version,
+        expired_at: target.expired_at,
+        published_at: target.published_at,
+        scheduled_at: target.scheduled_at,
+        value: RuleValue.new(target.value.version, value),
+      )
     end
 
     def create_flag_from_default(key, default_value)
@@ -221,7 +216,7 @@ module Zenmanage
                       end
 
       target = Target.new(
-        value: RuleValue.new("default", wrapped)
+        value: RuleValue.new("default", wrapped),
       )
 
       Flag.new(version: "default", type: type, key: key, name: key, target: target)

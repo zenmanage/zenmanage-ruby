@@ -9,7 +9,7 @@ RSpec.describe Zenmanage::ApiClient do
   subject(:client) do
     described_class.new(
       environment_token: token,
-      api_endpoint:      api_url,
+      api_endpoint: api_url,
     )
   end
 
@@ -18,15 +18,15 @@ RSpec.describe Zenmanage::ApiClient do
       before do
         stub_request(:get, "#{api_url}/v1/flag-json")
           .to_return(
-            status:  200,
-            body:    { "data" => { "cdn" => cdn_url, "path" => cdn_path } }.to_json,
+            status: 200,
+            body: { "data" => { "cdn" => cdn_url, "path" => cdn_path } }.to_json,
             headers: { "Content-Type" => "application/json" },
           )
 
         stub_request(:get, "#{cdn_url}#{cdn_path}")
           .to_return(
-            status:  200,
-            body:    { "version" => "1", "flags" => [] }.to_json,
+            status: 200,
+            body: { "version" => "1", "flags" => [] }.to_json,
             headers: { "Content-Type" => "application/json" },
           )
       end
@@ -53,8 +53,8 @@ RSpec.describe Zenmanage::ApiClient do
       before do
         stub_request(:get, "#{api_url}/v1/flag-json")
           .to_return(
-            status:  200,
-            body:    { "data" => { "cdn" => cdn_url, "path" => cdn_path } }.to_json,
+            status: 200,
+            body: { "data" => { "cdn" => cdn_url, "path" => cdn_path } }.to_json,
             headers: { "Content-Type" => "application/json" },
           )
 
@@ -71,8 +71,8 @@ RSpec.describe Zenmanage::ApiClient do
       before do
         stub_request(:get, "#{api_url}/v1/flag-json")
           .to_return(
-            status:  200,
-            body:    { "data" => { "cdn" => cdn_url, "path" => cdn_path } }.to_json,
+            status: 200,
+            body: { "data" => { "cdn" => cdn_url, "path" => cdn_path } }.to_json,
             headers: { "Content-Type" => "application/json" },
           )
 
@@ -89,8 +89,8 @@ RSpec.describe Zenmanage::ApiClient do
       before do
         stub_request(:get, "#{api_url}/v1/flag-json")
           .to_return(
-            status:  200,
-            body:    { "data" => {} }.to_json,
+            status: 200,
+            body: { "data" => {} }.to_json,
             headers: { "Content-Type" => "application/json" },
           )
       end
@@ -104,15 +104,15 @@ RSpec.describe Zenmanage::ApiClient do
       stub_request(:get, "#{api_url}/v1/flag-json")
         .with(headers: { "X-ZEN-API-Key" => token })
         .to_return(
-          status:  200,
-          body:    { "data" => { "cdn" => cdn_url, "path" => cdn_path } }.to_json,
+          status: 200,
+          body: { "data" => { "cdn" => cdn_url, "path" => cdn_path } }.to_json,
           headers: { "Content-Type" => "application/json" },
         )
 
       stub_request(:get, "#{cdn_url}#{cdn_path}")
         .to_return(
-          status:  200,
-          body:    { "version" => "1", "flags" => [] }.to_json,
+          status: 200,
+          body: { "version" => "1", "flags" => [] }.to_json,
           headers: { "Content-Type" => "application/json" },
         )
 
@@ -125,7 +125,7 @@ RSpec.describe Zenmanage::ApiClient do
   describe "#report_usage" do
     it "sends a POST request to the usage endpoint" do
       usage_stub = stub_request(:post, "#{api_url}/v1/flags/my-flag/usage")
-        .to_return(status: 200, body: "")
+                   .to_return(status: 200, body: "")
 
       client.report_usage("my-flag")
       sleep(0.05) # Let the thread fire
@@ -143,7 +143,7 @@ RSpec.describe Zenmanage::ApiClient do
 
     it "sends the default value header" do
       usage_stub = stub_request(:post, "#{api_url}/v1/flags/new-ui/usage")
-        .to_return(status: 200, body: "")
+                   .to_return(status: 200, body: "")
 
       client.report_usage("new-ui", nil, true)
       sleep(0.05)
@@ -153,7 +153,7 @@ RSpec.describe Zenmanage::ApiClient do
 
     it "sends a non-boolean default value header" do
       usage_stub = stub_request(:post, "#{api_url}/v1/flags/num-flag/usage")
-        .to_return(status: 200, body: "")
+                   .to_return(status: 200, body: "")
 
       client.report_usage("num-flag", nil, 42)
       sleep(0.05)
@@ -163,7 +163,7 @@ RSpec.describe Zenmanage::ApiClient do
 
     it "omits the default value header when not provided" do
       usage_stub = stub_request(:post, "#{api_url}/v1/flags/new-ui/usage")
-        .to_return(status: 200, body: "")
+                   .to_return(status: 200, body: "")
 
       client.report_usage("new-ui")
       sleep(0.05)
@@ -173,20 +173,20 @@ RSpec.describe Zenmanage::ApiClient do
 
     it "sends both context and default value headers" do
       usage_stub = stub_request(:post, "#{api_url}/v1/flags/num-flag/usage")
-        .to_return(status: 200, body: "")
+                   .to_return(status: 200, body: "")
 
       client.report_usage("num-flag", Zenmanage::Context.single("user", "u-1"), 42)
       sleep(0.05)
 
       expect(usage_stub.with(headers: {
-        "X-ZEN-Default-Value" => '{"num-flag":42}',
-        "X-ZEN-Context"       => /.+/,
-      })).to have_been_requested
+                               "X-ZEN-Default-Value" => '{"num-flag":42}',
+                               "X-ZEN-Context" => /.+/,
+                             })).to have_been_requested
     end
 
     it "skips the default value header when serialization fails, without dropping the request" do
       usage_stub = stub_request(:post, "#{api_url}/v1/flags/new-ui/usage")
-        .to_return(status: 200, body: "")
+                   .to_return(status: 200, body: "")
 
       unserializable = {}
       unserializable["self"] = unserializable # triggers JSON::NestingError

@@ -10,9 +10,9 @@
 require_relative "../lib/zenmanage"
 
 config = Zenmanage::ConfigBuilder.create
-  .with_environment_token(ENV.fetch("ZENMANAGE_ENVIRONMENT_TOKEN", "srv_demo_token"))
-  .with_cache_backend("null") # disable caching for demo
-  .build
+                                 .with_environment_token(ENV.fetch("ZENMANAGE_ENVIRONMENT_TOKEN", "srv_demo_token"))
+                                 .with_cache_backend("null") # disable caching for demo
+                                 .build
 
 client = Zenmanage::Client.new(config)
 flags  = client.flags

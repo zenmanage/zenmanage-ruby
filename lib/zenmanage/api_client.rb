@@ -54,31 +54,29 @@ module Zenmanage
       last_error = nil
 
       MAX_RETRIES.times do |attempt|
-        begin
-          if attempt > 0
-            delay = RETRY_DELAY_SECONDS * (2**(attempt - 1))
-            @logger.warn("Failed to fetch rules, retrying (attempt #{attempt + 1}/#{MAX_RETRIES}, delay #{delay}s)")
-            sleep(delay)
-          end
-
-          cdn_url = fetch_cdn_url
-          @logger.debug("Fetching rules from CDN: #{cdn_url}")
-
-          body = http_get(cdn_url, headers: { "Accept" => "application/json" })
-          data = JSON.parse(body)
-
-          unless data.is_a?(Hash) && data.key?("version") && data["flags"].is_a?(Array)
-            raise InvalidRulesError, "Invalid rules response format"
-          end
-
-          @logger.info("Successfully fetched rules (#{data["flags"].length} flags)")
-          return data
-        rescue InvalidRulesError
-          raise
-        rescue => e
-          last_error = e
-          @logger.warn("Error fetching rules (attempt #{attempt + 1}): #{e.message}")
+        if attempt.positive?
+          delay = RETRY_DELAY_SECONDS * (2**(attempt - 1))
+          @logger.warn("Failed to fetch rules, retrying (attempt #{attempt + 1}/#{MAX_RETRIES}, delay #{delay}s)")
+          sleep(delay)
         end
+
+        cdn_url = fetch_cdn_url
+        @logger.debug("Fetching rules from CDN: #{cdn_url}")
+
+        body = http_get(cdn_url, headers: { "Accept" => "application/json" })
+        data = JSON.parse(body)
+
+        unless data.is_a?(Hash) && data.key?("version") && data["flags"].is_a?(Array)
+          raise InvalidRulesError, "Invalid rules response format"
+        end
+
+        @logger.info("Successfully fetched rules (#{data["flags"].length} flags)")
+        return data
+      rescue InvalidRulesError
+        raise
+      rescue StandardError => e
+        last_error = e
+        @logger.warn("Error fetching rules (attempt #{attempt + 1}): #{e.message}")
       end
 
       raise FetchRulesError, "Failed to fetch rules after #{MAX_RETRIES} attempts: #{last_error&.message}"
@@ -99,28 +97,9 @@ module Zenmanage
         attempt = 0
         begin
           attempt += 1
-          headers = base_headers
-
-          if context && should_send_context?(context)
-            headers["X-ZEN-CONTEXT"] = JSON.generate(context.to_h)
-          end
-
-          unless default_value.nil?
-            begin
-              headers["X-ZEN-DEFAULT-VALUE"] = JSON.generate({ flag_key => default_value })
-            rescue => e
-              @logger.debug("Failed to encode usage default value: #{e.message}")
-            end
-          end
-
-          uri  = URI.parse("#{@api_endpoint}/v1/flags/#{URI.encode_www_form_component(flag_key)}/usage")
-          http = build_http(uri)
-          req  = Net::HTTP::Post.new(uri)
-          headers.each { |k, v| req[k] = v }
-          http.request(req)
-
+          post_usage(flag_key, usage_headers(flag_key, context, default_value))
           @logger.debug("Reported usage for flag: #{flag_key}")
-        rescue => e
+        rescue StandardError => e
           if attempt < MAX_RETRIES
             sleep(RETRY_DELAY_SECONDS * (2**(attempt - 1)))
             retry
@@ -131,6 +110,31 @@ module Zenmanage
     end
 
     private
+
+    # Headers for a usage report, including the context and the default value
+    # the caller fell back to when either applies.
+    #
+    # @return [Hash{String => String}]
+    def usage_headers(flag_key, context, default_value)
+      headers = base_headers
+      headers["X-ZEN-CONTEXT"] = JSON.generate(context.to_h) if context && should_send_context?(context)
+      return headers if default_value.nil?
+
+      begin
+        headers["X-ZEN-DEFAULT-VALUE"] = JSON.generate({ flag_key => default_value })
+      rescue StandardError => e
+        @logger.debug("Failed to encode usage default value: #{e.message}")
+      end
+
+      headers
+    end
+
+    def post_usage(flag_key, headers)
+      uri  = URI.parse("#{@api_endpoint}/v1/flags/#{URI.encode_www_form_component(flag_key)}/usage")
+      req  = Net::HTTP::Post.new(uri)
+      headers.each { |k, v| req[k] = v }
+      build_http(uri).request(req)
+    end
 
     # Fetch the CDN URL from the API metadata endpoint.
     def fetch_cdn_url
@@ -157,16 +161,14 @@ module Zenmanage
       headers.each { |k, v| req[k] = v }
       response = http.request(req)
 
-      unless response.is_a?(Net::HTTPSuccess)
-        raise FetchRulesError, "HTTP #{response.code} from #{url}"
-      end
+      raise FetchRulesError, "HTTP #{response.code} from #{url}" unless response.is_a?(Net::HTTPSuccess)
 
       response.body
     end
 
     def build_http(uri)
       http = Net::HTTP.new(uri.host, uri.port)
-      http.use_ssl     = uri.scheme == "https"
+      http.use_ssl = uri.scheme == "https"
       http.open_timeout = HTTP_TIMEOUT
       http.read_timeout = HTTP_TIMEOUT
       http
@@ -174,10 +176,10 @@ module Zenmanage
 
     def base_headers
       {
-        "Accept"             => "application/json",
-        "Content-Type"       => "application/json",
-        "X-ZEN-API-KEY"      => @environment_token,
-        "X-ZEN-CLIENT-AGENT" => "#{@client_agent}/#{@sdk_version}"
+        "Accept" => "application/json",
+        "Content-Type" => "application/json",
+        "X-ZEN-API-KEY" => @environment_token,
+        "X-ZEN-CLIENT-AGENT" => "#{@client_agent}/#{@sdk_version}",
       }
     end
 
@@ -199,12 +201,15 @@ module Zenmanage
     def resolve_sdk_version(version)
       return version if version && !version.empty?
 
-      begin
-        gem_version = Gem.loaded_specs["zenmanage"]&.version&.to_s
-        gem_version && !gem_version.empty? ? gem_version : DEFAULT_SDK_VERSION
-      rescue
-        DEFAULT_SDK_VERSION
-      end
+      gem_version = loaded_gem_version
+      gem_version && !gem_version.empty? ? gem_version : DEFAULT_SDK_VERSION
+    end
+
+    # @return [String, nil] the installed gem's version, or nil if unavailable
+    def loaded_gem_version
+      Gem.loaded_specs["zenmanage"]&.version&.to_s
+    rescue StandardError
+      nil
     end
   end
 end

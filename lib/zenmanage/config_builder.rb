@@ -54,31 +54,34 @@ module Zenmanage
     def self.from_environment
       builder = new
 
-      token = ENV["ZENMANAGE_ENVIRONMENT_TOKEN"]
-      builder.with_environment_token(token) if token && !token.empty?
-
-      cache_ttl = ENV["ZENMANAGE_CACHE_TTL"]
-      builder.with_cache_ttl(cache_ttl.to_i) if cache_ttl && cache_ttl.match?(/\A\d+\z/)
-
-      cache_backend = ENV["ZENMANAGE_CACHE_BACKEND"]
-      builder.with_cache_backend(cache_backend) if cache_backend && !cache_backend.empty?
-
-      cache_dir = ENV["ZENMANAGE_CACHE_DIR"]
-      builder.with_cache_directory(cache_dir) if cache_dir && !cache_dir.empty?
-
-      usage_reporting = ENV["ZENMANAGE_ENABLE_USAGE_REPORTING"]
-      if usage_reporting
-        case usage_reporting.downcase
-        when "true", "1"  then builder.with_usage_reporting(true)
-        when "false", "0" then builder.with_usage_reporting(false)
-        end
+      with_env("ZENMANAGE_ENVIRONMENT_TOKEN") { |v| builder.with_environment_token(v) }
+      with_env("ZENMANAGE_CACHE_TTL") { |v| builder.with_cache_ttl(v.to_i) if v.match?(/\A\d+\z/) }
+      with_env("ZENMANAGE_CACHE_BACKEND") { |v| builder.with_cache_backend(v) }
+      with_env("ZENMANAGE_CACHE_DIR") { |v| builder.with_cache_directory(v) }
+      with_env("ZENMANAGE_API_ENDPOINT") { |v| builder.with_api_endpoint(v) }
+      with_env("ZENMANAGE_ENABLE_USAGE_REPORTING") do |v|
+        enabled = env_boolean(v)
+        builder.with_usage_reporting(enabled) unless enabled.nil?
       end
-
-      api_endpoint = ENV["ZENMANAGE_API_ENDPOINT"]
-      builder.with_api_endpoint(api_endpoint) if api_endpoint && !api_endpoint.empty?
 
       builder
     end
+
+    # Yield the named environment variable, but only when it is set and non-empty.
+    def self.with_env(name)
+      value = ENV.fetch(name, nil)
+      yield value if value && !value.empty?
+    end
+    private_class_method :with_env
+
+    # @return [Boolean, nil] nil when the value isn't a recognised boolean
+    def self.env_boolean(value)
+      case value.downcase
+      when "true", "1"  then true
+      when "false", "0" then false
+      end
+    end
+    private_class_method :env_boolean
 
     # Set the environment token (required).
     #
@@ -177,15 +180,15 @@ module Zenmanage
     # @raise [ConfigurationError] if validation fails
     def build
       Configuration.new(
-        environment_token:      @environment_token || "",
-        cache_ttl:              @cache_ttl,
-        cache_backend:          @cache_backend,
-        cache_directory:        @cache_directory,
+        environment_token: @environment_token || "",
+        cache_ttl: @cache_ttl,
+        cache_backend: @cache_backend,
+        cache_directory: @cache_directory,
         enable_usage_reporting: @enable_usage_reporting,
-        api_endpoint:           @api_endpoint,
-        sdk_version:            @sdk_version,
-        client_agent:           @client_agent,
-        logger:                 @logger
+        api_endpoint: @api_endpoint,
+        sdk_version: @sdk_version,
+        client_agent: @client_agent,
+        logger: @logger,
       )
     end
   end
