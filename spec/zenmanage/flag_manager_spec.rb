@@ -66,6 +66,52 @@ RSpec.describe Zenmanage::FlagManager do
         expect(flag.key).to eq("dark-mode")
         expect(flag.enabled?).to be(true)
       end
+
+      it "reports usage without a default value header when no default is available" do
+        usage_stub = stub_request(:post, "#{api_url}/v1/flags/dark-mode/usage").to_return(status: 200, body: "")
+        manager.single("dark-mode")
+        sleep(0.05)
+        expect(usage_stub.with { |req| !req.headers.key?("X-ZEN-Default-Value") }).to have_been_requested
+      end
+
+      it "reports usage with the inline default value" do
+        usage_stub = stub_request(:post, "#{api_url}/v1/flags/dark-mode/usage").to_return(status: 200, body: "")
+        manager.single("dark-mode", false)
+        sleep(0.05)
+        expect(usage_stub.with(headers: { "X-ZEN-Default-Value" => '{"dark-mode":false}' })).to have_been_requested
+      end
+
+      it "reports usage with the DefaultsCollection value" do
+        usage_stub = stub_request(:post, "#{api_url}/v1/flags/dark-mode/usage").to_return(status: 200, body: "")
+        defaults = Zenmanage::DefaultsCollection.from_hash("dark-mode" => false)
+        manager.with_defaults(defaults).single("dark-mode")
+        sleep(0.05)
+        expect(usage_stub.with(headers: { "X-ZEN-Default-Value" => '{"dark-mode":false}' })).to have_been_requested
+      end
+
+      it "prefers the inline default over the DefaultsCollection value" do
+        usage_stub = stub_request(:post, "#{api_url}/v1/flags/dark-mode/usage").to_return(status: 200, body: "")
+        defaults = Zenmanage::DefaultsCollection.from_hash("dark-mode" => false)
+        manager.with_defaults(defaults).single("dark-mode", true)
+        sleep(0.05)
+        expect(usage_stub.with(headers: { "X-ZEN-Default-Value" => '{"dark-mode":true}' })).to have_been_requested
+      end
+
+      it "ignores a DefaultsCollection entry for a different key" do
+        usage_stub = stub_request(:post, "#{api_url}/v1/flags/dark-mode/usage").to_return(status: 200, body: "")
+        defaults = Zenmanage::DefaultsCollection.from_hash("other-flag" => false)
+        manager.with_defaults(defaults).single("dark-mode")
+        sleep(0.05)
+        expect(usage_stub.with { |req| !req.headers.key?("X-ZEN-Default-Value") }).to have_been_requested
+      end
+
+      it "still returns the evaluated flag rather than the default" do
+        stub_request(:post, "#{api_url}/v1/flags/dark-mode/usage").to_return(status: 200, body: "")
+        defaults = Zenmanage::DefaultsCollection.from_hash("dark-mode" => false)
+        flag = manager.with_defaults(defaults).single("dark-mode", false)
+        expect(flag.version).to eq("1")
+        expect(flag.enabled?).to be(true)
+      end
     end
 
     context "when flag does not exist" do
@@ -100,17 +146,6 @@ RSpec.describe Zenmanage::FlagManager do
         manager.with_defaults(defaults).single("missing")
         sleep(0.05)
         expect(usage_stub.with(headers: { "X-ZEN-Default-Value" => '{"missing":"fallback"}' })).to have_been_requested
-      end
-    end
-
-    context "when flag exists" do
-      before { stub_api_with([build_boolean_flag(key: "dark-mode", enabled: true)]) }
-
-      it "reports usage without a default value header" do
-        usage_stub = stub_request(:post, "#{api_url}/v1/flags/dark-mode/usage").to_return(status: 200, body: "")
-        manager.single("dark-mode")
-        sleep(0.05)
-        expect(usage_stub.with { |req| !req.headers.key?("X-ZEN-Default-Value") }).to have_been_requested
       end
     end
   end
