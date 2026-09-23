@@ -369,6 +369,77 @@ RSpec.describe Zenmanage::FlagManager do
     end
   end
 
+  describe "unknown flag types (e.g. a json flag this release predates)" do
+    let(:logger) { instance_double(Logger, debug: nil, info: nil, warn: nil, error: nil) }
+
+    subject(:manager) do
+      described_class.new(
+        api_client: api_client,
+        cache: cache,
+        rule_engine: engine,
+        cache_ttl: 3600,
+        logger: logger,
+      )
+    end
+
+    let(:mixed_payload) do
+      [
+        build_boolean_flag(key: "flag-bool", enabled: true),
+        build_string_flag(key: "flag-string", value: "control"),
+        build_number_flag(key: "flag-number", value: 42),
+        build_json_flag(key: "flag-json"),
+      ]
+    end
+
+    it "still evaluates every other flag in the same payload correctly" do
+      stub_api_with(mixed_payload)
+
+      expect(manager.single("flag-bool").enabled?).to be(true)
+      expect(manager.single("flag-string").as_string).to eq("control")
+      expect(manager.single("flag-number").as_number).to eq(42)
+    end
+
+    it "does not raise when the payload is loaded" do
+      stub_api_with(mixed_payload)
+
+      expect { manager.all }.not_to raise_error
+    end
+
+    it "falls back to the inline default for the json-typed flag instead of returning its raw value" do
+      stub_api_with(mixed_payload)
+
+      flag = manager.single("flag-json", "fallback")
+      expect(flag.as_string).to eq("fallback")
+    end
+
+    it "falls back to the DefaultsCollection value for the json-typed flag" do
+      stub_api_with(mixed_payload)
+      defaults = Zenmanage::DefaultsCollection.from_hash("flag-json" => "fallback")
+
+      flag = manager.with_defaults(defaults).single("flag-json")
+      expect(flag.as_string).to eq("fallback")
+    end
+
+    it "raises EvaluationError for the json-typed flag when no default is available, same as a missing flag" do
+      stub_api_with(mixed_payload)
+
+      expect { manager.single("flag-json") }.to raise_error(Zenmanage::EvaluationError, /not found/)
+    end
+
+    it "excludes the json-typed flag from #all while keeping the others" do
+      stub_api_with(mixed_payload)
+
+      expect(manager.all.map(&:key)).to contain_exactly("flag-bool", "flag-string", "flag-number")
+    end
+
+    it "logs a warning once instead of raising" do
+      stub_api_with(mixed_payload)
+
+      manager.all
+      expect(logger).to have_received(:warn).with(/json/).once
+    end
+  end
+
   describe "numeric inline defaults" do
     before { stub_api_with([]) }
 
