@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `Flag.from_hash` now rejects flags of a type this SDK release doesn't know how to
+  evaluate (i.e. anything other than `boolean`/`string`/`number`, such as the upcoming
+  `json` flag type) instead of silently parsing them. An unrecognized flag is dropped
+  (and logged once) the same way a flag with malformed rules already was, so lookups for
+  it fall back to the caller's default — same as a missing flag — instead of returning a
+  mis-coerced version of the raw value. Every other flag in the same payload is unaffected.
 - `FlagManager#single` now reports the default value on every usage report. Previously the
   default was only sent when the flag was missing and the SDK fell back to it, so flags that
   resolved normally were reported without the value the caller would have used. This matches

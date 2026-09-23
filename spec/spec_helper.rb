@@ -114,3 +114,23 @@ def build_number_flag(key:, value: 42)
     "rules" => [],
   }
 end
+
+# A flag of a type this SDK release predates (e.g. "json"), as the API would
+# start sending once json-typed flags exist. Used to confirm unknown flag
+# types degrade safely instead of raising or corrupting neighboring flags.
+def build_json_flag(key:, value: { "nested" => "value" })
+  {
+    "version" => "1",
+    "type" => "json",
+    "key" => key,
+    "name" => key.capitalize,
+    "target" => {
+      "version" => "1",
+      "expiredAt" => nil,
+      "publishedAt" => "2024-01-01T00:00:00Z",
+      "scheduledAt" => nil,
+      "value" => { "version" => "1", "value" => { "json" => value } },
+    },
+    "rules" => [],
+  }
+end

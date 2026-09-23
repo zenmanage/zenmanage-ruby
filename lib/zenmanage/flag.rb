@@ -17,6 +17,12 @@ module Zenmanage
   # @example Number flag
   #   limit = client.flags.single("rate-limit").as_number
   class Flag
+    # Flag types this release of the SDK knows how to evaluate. Any other
+    # value (e.g. `"json"`, served by a newer API to an older SDK) is treated
+    # as unparseable so the flag is dropped by {FlagManager#parse_flags} and
+    # lookups fall back to the caller's default, the same as a missing flag.
+    KNOWN_TYPES = %w[boolean string number].freeze
+
     attr_reader :version, :type, :key, :name, :target, :rules, :rollout
 
     # @param version [String]
@@ -120,12 +126,19 @@ module Zenmanage
 
     # @param data [Hash]
     # @return [Flag]
+    # @raise [ArgumentError] if `type` is not one of {KNOWN_TYPES} — e.g. a
+    #   `"json"` flag served by a newer API than this SDK release supports.
     def self.from_hash(data)
       rollout_data = HashAccess.value(data, :rollout)
+      type = HashAccess.string(data, :type, "boolean")
+
+      unless KNOWN_TYPES.include?(type)
+        raise ArgumentError, "Unsupported flag type #{type.inspect} for flag #{HashAccess.string(data, :key, "")}"
+      end
 
       new(
         version: HashAccess.string(data, :version, ""),
-        type: HashAccess.string(data, :type, "boolean"),
+        type: type,
         key: HashAccess.string(data, :key, ""),
         name: HashAccess.string(data, :name, ""),
         target: Target.from_hash(HashAccess.hash(data, :target)),
