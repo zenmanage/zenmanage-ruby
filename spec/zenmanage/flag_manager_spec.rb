@@ -143,6 +143,58 @@ RSpec.describe Zenmanage::FlagManager do
     end
   end
 
+  describe "when the environment is totally unreachable (e.g. an invalid environment key)" do
+    let(:logger) { instance_double(Logger, debug: nil, info: nil, warn: nil, error: nil) }
+
+    subject(:manager) do
+      described_class.new(
+        api_client: api_client,
+        cache: cache,
+        rule_engine: engine,
+        cache_ttl: 3600,
+        logger: logger,
+      )
+    end
+
+    before do
+      stub_request(:get, "#{api_url}/v1/flag-json").to_return(status: 401, body: "Unauthorized")
+    end
+
+    describe "#single" do
+      it "falls back to the inline default instead of raising" do
+        flag = manager.single("dark-mode", false)
+        expect(flag.enabled?).to be(false)
+      end
+
+      it "falls back to the DefaultsCollection value instead of raising" do
+        defaults = Zenmanage::DefaultsCollection.from_hash("dark-mode" => true)
+        flag = manager.with_defaults(defaults).single("dark-mode")
+        expect(flag.enabled?).to be(true)
+      end
+
+      it "falls back to an inline JSON default typed as json, not stringified" do
+        flag = manager.single("missing-config", { "fallback" => true })
+        expect(flag.type).to eq("json")
+        expect(flag.as_json).to eq("fallback" => true)
+      end
+
+      it "still raises EvaluationError when no default is available at all" do
+        expect { manager.single("dark-mode") }.to raise_error(Zenmanage::EvaluationError, /not found/)
+      end
+
+      it "logs a warning instead of letting the fetch error propagate" do
+        manager.single("dark-mode", false)
+        expect(logger).to have_received(:warn).with(/Failed to load rules/).at_least(:once)
+      end
+    end
+
+    describe "#all" do
+      it "returns an empty array instead of raising" do
+        expect(manager.all).to eq([])
+      end
+    end
+  end
+
   describe "#with_context" do
     it "returns a new FlagManager" do
       ctx = Zenmanage::Context.single("user", "u-1")

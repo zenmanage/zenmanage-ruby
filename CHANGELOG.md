@@ -42,6 +42,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   default was only sent when the flag was missing and the SDK fell back to it, so flags that
   resolved normally were reported without the value the caller would have used. This matches
   the JavaScript SDK's behaviour.
+- `FlagManager#single` (and `#all`) now fall back to the caller's provided default instead of
+  raising when the environment is totally unreachable (e.g. an invalid environment key causing
+  an HTTP 401, or a network failure). Previously a rules-fetch failure propagated as an
+  exception even when a usable default was available. This matches the reference PHP SDK's
+  `loadFlagsOrFallBackToDefaults()` pattern.
 - `Zenmanage.configure` raised `NameError: uninitialized constant OpenStruct` on any Ruby
   where `ostruct` wasn't already loaded elsewhere, since the gem never required it directly.
 - `FilesystemCache#delete` no longer checks `File.exist?` before deleting, closing a race

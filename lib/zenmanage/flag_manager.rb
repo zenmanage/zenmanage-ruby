@@ -38,13 +38,13 @@ module Zenmanage
     #
     # @return [Array<Flag>]
     def all
-      ensure_rules_loaded
-      (@flags || []).map { |flag| evaluate_flag(flag) }
+      load_flags_or_fall_back_to_defaults.map { |flag| evaluate_flag(flag) }
     end
 
     # Return a single flag by key, evaluated against the current context.
     #
-    # Priority order when the flag is not found:
+    # Priority order when the flag is not found (including when rule-loading
+    # failed outright, e.g. an unreachable environment):
     # 1. `default` argument
     # 2. Value from {DefaultsCollection}
     # 3. Raises {EvaluationError}
@@ -54,9 +54,7 @@ module Zenmanage
     # @return [Flag]
     # @raise [EvaluationError] if the flag is not found and no default is set
     def single(key, default = nil)
-      ensure_rules_loaded
-
-      flag = (@flags || []).find { |f| f.key == key }
+      flag = load_flags_or_fall_back_to_defaults.find { |f| f.key == key }
 
       if flag
         # Report the default the caller would have fallen back to as well, so
@@ -110,6 +108,20 @@ module Zenmanage
     end
 
     private
+
+    # Load the current flag set, falling back to an empty array (so callers
+    # fall through to their own defaults handling) if rule-loading fails
+    # outright — e.g. the environment is totally unreachable (invalid key,
+    # network error, etc).
+    #
+    # @return [Array<Flag>]
+    def load_flags_or_fall_back_to_defaults
+      ensure_rules_loaded
+      @flags || []
+    rescue StandardError => e
+      @logger.warn("Failed to load rules, falling back to configured defaults: #{e.message}")
+      []
+    end
 
     def ensure_rules_loaded
       return if @flags
