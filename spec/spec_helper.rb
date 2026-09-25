@@ -37,6 +37,16 @@ RSpec.configure do |config|
   end
 end
 
+# Runs the block and deterministically waits for any background thread it
+# spawns (e.g. ApiClient#report_usage's fire-and-forget usage report) to
+# finish, instead of a fixed `sleep` that can race under CI scheduling.
+def wait_for_background_threads
+  threads_before = Thread.list
+  result = yield
+  (Thread.list - threads_before).each { |thread| thread.join(1) }
+  result
+end
+
 # Helper to build a simple rules fixture hash.
 def build_rules_fixture(flags: [])
   {
