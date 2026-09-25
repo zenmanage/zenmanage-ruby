@@ -34,6 +34,26 @@ RSpec.configure do |config|
 
   config.before do
     WebMock.reset!
+    @threads_before_example = Thread.list
+  end
+
+  # ApiClient#report_usage fires a background thread that most examples never
+  # explicitly wait on. Left unjoined, a slow thread from one example can
+  # finish mid-way through the *next* example and register its request
+  # against that example's freshly-reset WebMock stubs, inflating its request
+  # count. Join anything still running before the next example starts so no
+  # example's request log can be polluted by a prior example's thread. This is
+  # cleanup, not an assertion: swallow whatever the thread raised (e.g. many
+  # examples never stub the usage endpoint at all, so WebMock's
+  # `NetConnectNotAllowedError` — deliberately an `Exception`, not a
+  # `StandardError`, so it can't be masked by application code — is expected
+  # and not this example's concern).
+  config.after do
+    (Thread.list - @threads_before_example).each do |thread|
+      thread.join(2)
+    rescue Exception # rubocop:disable Lint/RescueException
+      nil
+    end
   end
 end
 
