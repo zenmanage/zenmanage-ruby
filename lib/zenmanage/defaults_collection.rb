@@ -27,7 +27,7 @@ module Zenmanage
     # Set a default value for a flag key.
     #
     # @param key [String]
-    # @param value [Boolean, String, Numeric]
+    # @param value [Boolean, String, Numeric, Hash, Array]
     # @return [self]
     def set(key, value)
       @defaults[key.to_s] = value

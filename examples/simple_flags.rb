@@ -2,7 +2,7 @@
 
 # examples/simple_flags.rb
 #
-# Demonstrates basic boolean, string, and number flag evaluation without context.
+# Demonstrates basic boolean, string, number, and json flag evaluation without context.
 #
 # Usage:
 #   ZENMANAGE_ENVIRONMENT_TOKEN=srv_... ruby examples/simple_flags.rb
@@ -29,6 +29,10 @@ puts "checkout-layout     → #{layout.as_string}"
 # ── Number flag ───────────────────────────────────────────────────────────────
 max_items = flags.single("max-items", 10)
 puts "max-items           → #{max_items.as_number}"
+
+# ── JSON flag ─────────────────────────────────────────────────────────────────
+theme_config = flags.single("theme-config", { "mode" => "light" })
+puts "theme-config        → #{theme_config.as_json}"
 
 # ── List all flags ────────────────────────────────────────────────────────────
 puts "\nAll flags:"

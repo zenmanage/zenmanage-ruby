@@ -34,6 +34,11 @@ RSpec.describe Zenmanage::Flag do
       flag = described_class.from_hash(flag_hash(type: "number", value_key: "number", value: 99))
       expect(flag.type).to eq("number")
     end
+
+    it "parses a json flag" do
+      flag = described_class.from_hash(flag_hash(type: "json", value_key: "json", value: { "a" => 1 }))
+      expect(flag.type).to eq("json")
+    end
   end
 
   describe "#enabled?" do
@@ -78,6 +83,16 @@ RSpec.describe Zenmanage::Flag do
       flag = described_class.from_hash(flag_hash(type: "string", value_key: "string", value: "true"))
       expect(flag.as_bool).to be(true)
     end
+
+    it "returns true for a json flag regardless of its contents" do
+      flag = described_class.from_hash(flag_hash(type: "json", value_key: "json", value: { "a" => 1 }))
+      expect(flag.as_bool).to be(true)
+    end
+
+    it "returns true for a json flag with an empty object value" do
+      flag = described_class.from_hash(flag_hash(type: "json", value_key: "json", value: {}))
+      expect(flag.as_bool).to be(true)
+    end
   end
 
   describe "#as_string" do
@@ -89,6 +104,11 @@ RSpec.describe Zenmanage::Flag do
     it "casts boolean true to 'true'" do
       flag = described_class.from_hash(flag_hash(type: "boolean", value_key: "boolean", value: true))
       expect(flag.as_string).to eq("true")
+    end
+
+    it "returns an empty string for a json flag" do
+      flag = described_class.from_hash(flag_hash(type: "json", value_key: "json", value: { "a" => 1 }))
+      expect(flag.as_string).to eq("")
     end
   end
 
@@ -102,12 +122,56 @@ RSpec.describe Zenmanage::Flag do
       flag = described_class.from_hash(flag_hash(type: "string", value_key: "string", value: "3.14"))
       expect(flag.as_number).to eq(3.14)
     end
+
+    it "returns 0 for a json flag" do
+      flag = described_class.from_hash(flag_hash(type: "json", value_key: "json", value: { "a" => 1 }))
+      expect(flag.as_number).to eq(0)
+    end
+  end
+
+  describe "#as_json" do
+    it "returns the decoded value for a json flag whose value is an object" do
+      flag = described_class.from_hash(
+        flag_hash(type: "json", value_key: "json", value: { "theme" => "dark", "limits" => [1, 2, 3] }),
+      )
+      expect(flag.as_json).to eq("theme" => "dark", "limits" => [1, 2, 3])
+    end
+
+    it "returns the decoded value for a json flag whose value is an array" do
+      flag = described_class.from_hash(flag_hash(type: "json", value_key: "json", value: [1, 2, 3]))
+      expect(flag.as_json).to eq([1, 2, 3])
+    end
+
+    it "returns an empty Hash for a boolean flag" do
+      flag = described_class.from_hash(flag_hash(type: "boolean", value_key: "boolean", value: true))
+      expect(flag.as_json).to eq({})
+    end
+
+    it "returns an empty Hash for a string flag" do
+      flag = described_class.from_hash(flag_hash(type: "string", value_key: "string", value: "hello"))
+      expect(flag.as_json).to eq({})
+    end
+
+    it "returns an empty Hash for a number flag" do
+      flag = described_class.from_hash(flag_hash(type: "number", value_key: "number", value: 42))
+      expect(flag.as_json).to eq({})
+    end
+
+    it "returns an empty Hash when the json value is a bare scalar instead of an object/array" do
+      flag = described_class.from_hash(flag_hash(type: "json", value_key: "json", value: "not-an-object-or-array"))
+      expect(flag.as_json).to eq({})
+    end
   end
 
   describe "#value" do
     it "returns the raw underlying value" do
       flag = described_class.from_hash(flag_hash(type: "boolean", value_key: "boolean", value: true))
       expect(flag.value).to be(true)
+    end
+
+    it "returns the decoded json value for a json flag" do
+      flag = described_class.from_hash(flag_hash(type: "json", value_key: "json", value: { "a" => 1 }))
+      expect(flag.value).to eq("a" => 1)
     end
   end
 
@@ -189,6 +253,11 @@ RSpec.describe Zenmanage::Flag do
       flag = flag_with_raw("other" => "z")
       expect(flag.value).to eq("z")
     end
+
+    it "as_json falls back to an empty Hash for an unrecognized key" do
+      flag = flag_with_raw("other" => { "a" => 1 })
+      expect(flag.as_json).to eq({})
+    end
   end
 
   describe "coercion for a non-Hash raw value" do
@@ -222,6 +291,10 @@ RSpec.describe Zenmanage::Flag do
 
     it "as_number coerces a non-numeric raw value" do
       expect(flag_with_raw("3.5").as_number).to eq(3.5)
+    end
+
+    it "as_json returns an empty Hash for a non-Hash raw value" do
+      expect(flag_with_raw("plain").as_json).to eq({})
     end
   end
 end

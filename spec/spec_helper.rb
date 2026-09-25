@@ -115,9 +115,8 @@ def build_number_flag(key:, value: 42)
   }
 end
 
-# A flag of a type this SDK release predates (e.g. "json"), as the API would
-# start sending once json-typed flags exist. Used to confirm unknown flag
-# types degrade safely instead of raising or corrupting neighboring flags.
+# A json-typed flag (structured object/array value), natively supported
+# alongside boolean/string/number.
 def build_json_flag(key:, value: { "nested" => "value" })
   {
     "version" => "1",
@@ -130,6 +129,28 @@ def build_json_flag(key:, value: { "nested" => "value" })
       "publishedAt" => "2024-01-01T00:00:00Z",
       "scheduledAt" => nil,
       "value" => { "version" => "1", "value" => { "json" => value } },
+    },
+    "rules" => [],
+  }
+end
+
+# A flag of a type this SDK release doesn't know about yet (a hypothetical
+# future "duration" type, not "json" which this SDK now supports natively —
+# see the "json flags" examples in flag_manager_spec.rb). Used to confirm
+# unknown flag types still degrade safely instead of raising or corrupting
+# neighboring flags.
+def build_unknown_type_flag(key:, value: "30s")
+  {
+    "version" => "1",
+    "type" => "duration",
+    "key" => key,
+    "name" => key.capitalize,
+    "target" => {
+      "version" => "1",
+      "expiredAt" => nil,
+      "publishedAt" => "2024-01-01T00:00:00Z",
+      "scheduledAt" => nil,
+      "value" => { "version" => "1", "value" => { "duration" => value } },
     },
     "rules" => [],
   }

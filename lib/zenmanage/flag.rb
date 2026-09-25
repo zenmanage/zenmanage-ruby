@@ -16,17 +16,20 @@ module Zenmanage
   #
   # @example Number flag
   #   limit = client.flags.single("rate-limit").as_number
+  #
+  # @example JSON flag
+  #   config = client.flags.single("checkout-config").as_json
   class Flag
     # Flag types this release of the SDK knows how to evaluate. Any other
-    # value (e.g. `"json"`, served by a newer API to an older SDK) is treated
-    # as unparseable so the flag is dropped by {FlagManager#parse_flags} and
+    # value (e.g. served by a newer API to an older SDK) is treated as
+    # unparseable so the flag is dropped by {FlagManager#parse_flags} and
     # lookups fall back to the caller's default, the same as a missing flag.
-    KNOWN_TYPES = %w[boolean string number].freeze
+    KNOWN_TYPES = %w[boolean string number json].freeze
 
     attr_reader :version, :type, :key, :name, :target, :rules, :rollout
 
     # @param version [String]
-    # @param type [String] `"boolean"`, `"string"`, or `"number"`
+    # @param type [String] `"boolean"`, `"string"`, `"number"`, or `"json"`
     # @param key [String] unique flag identifier
     # @param name [String] human-readable flag name
     # @param target [Target] the evaluated target value
@@ -69,6 +72,9 @@ module Zenmanage
       # Zero is false, any other number is true
       return !to_number(raw["number"]).zero? if raw.key?("number")
 
+      # A json value is always true, regardless of its contents
+      return true if raw.key?("json")
+
       # Fallback: judge the first value on the same terms
       truthy?(raw.values.first)
     end
@@ -81,6 +87,7 @@ module Zenmanage
       if raw.is_a?(Hash)
         val = raw["string"] || raw["boolean"]&.to_s || raw["number"]&.to_s
         return val.to_s unless val.nil?
+        return "" if raw.key?("json")
 
         return raw.values.first.to_s
       end
@@ -100,8 +107,29 @@ module Zenmanage
       str = raw["string"]
       return str.to_s.to_f unless str.nil?
       return raw["boolean"] ? 1 : 0 unless raw["boolean"].nil?
+      return 0 if raw.key?("json")
 
       to_number(raw.values.first)
+    end
+
+    # Coerce the flag value to the decoded JSON value.
+    #
+    # Only recognizes the `"json"` value wrapper: returns the decoded value
+    # (a Hash for a JSON object, an Array for a JSON array) for a json flag,
+    # and an empty Hash for every other flag type. Also returns an empty
+    # Hash if the decoded json value isn't itself a Hash or Array (a bare
+    # JSON scalar) -- the same safe-zero-value behavior as calling this on
+    # a non-json flag.
+    #
+    # @return [Hash, Array]
+    def as_json
+      raw = @target.value.value
+      return {} unless raw.is_a?(Hash)
+
+      val = raw["json"]
+      return val if val.is_a?(Hash) || val.is_a?(Array)
+
+      {}
     end
 
     # Return the raw flag value.
@@ -115,6 +143,7 @@ module Zenmanage
       return raw["boolean"] unless raw["boolean"].nil?
       return raw["string"]  unless raw["string"].nil?
       return raw["number"]  unless raw["number"].nil?
+      return raw["json"]    unless raw["json"].nil?
 
       raw.values.first
     end
@@ -127,7 +156,7 @@ module Zenmanage
     # @param data [Hash]
     # @return [Flag]
     # @raise [ArgumentError] if `type` is not one of {KNOWN_TYPES} — e.g. a
-    #   `"json"` flag served by a newer API than this SDK release supports.
+    #   flag type served by a newer API than this SDK release supports.
     def self.from_hash(data)
       rollout_data = HashAccess.value(data, :rollout)
       type = HashAccess.string(data, :type, "boolean")

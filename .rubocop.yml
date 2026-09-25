@@ -42,6 +42,12 @@ Metrics/ClassLength:
 Metrics/AbcSize:
   Max: 30
 
+# Flag's per-type value-wrapper accessors (as_bool/as_string/as_number/as_json)
+# branch once per known wrapper key (boolean/string/number/json) plus a
+# fallback — necessarily one branch per supported flag type.
+Metrics/CyclomaticComplexity:
+  Max: 8
+
 # Keyword arguments don't carry the call-site readability cost that positional
 # arguments do — the SDK's constructors are all keyword-only.
 Metrics/ParameterLists:
