@@ -3,6 +3,7 @@
 require "net/http"
 require "uri"
 require "json"
+require "openssl"
 
 module Zenmanage
   # HTTP client that communicates with the Zenmanage API.
@@ -22,6 +23,24 @@ module Zenmanage
     RUBY_CLIENT_AGENT    = "zenmanage-ruby"
     RAILS_CLIENT_AGENT   = "zenmanage-rails"
     HTTP_TIMEOUT         = 10
+
+    # Errors that indicate a transient network/connection failure and are
+    # worth retrying. Deliberately narrower than `StandardError` so that an
+    # unexpected error unrelated to connectivity (e.g. a bug, or a test
+    # double misbehaving) surfaces as a single logged failure instead of
+    # being silently retried into a duplicate request.
+    RETRYABLE_USAGE_ERRORS = [
+      Net::OpenTimeout,
+      Net::ReadTimeout,
+      Errno::ECONNRESET,
+      Errno::ECONNREFUSED,
+      Errno::ETIMEDOUT,
+      Errno::EHOSTUNREACH,
+      SocketError,
+      EOFError,
+      IOError,
+      OpenSSL::SSL::SSLError,
+    ].freeze
 
     # @param environment_token [String]
     # @param api_endpoint [String]
@@ -87,6 +106,9 @@ module Zenmanage
     # @param flag_key [String]
     # @param context [Context, nil]
     # @param default_value [Boolean, String, Numeric, Hash, Array, nil] fallback value the caller used, if any
+    # @return [Thread, nil] the background thread doing the reporting, or nil
+    #   when usage reporting is disabled. Callers can `join` it to wait
+    #   deterministically for the report to finish (e.g. in tests).
     def report_usage(flag_key, context = nil, default_value = nil)
       unless @enable_usage_reporting
         @logger.debug("Usage reporting disabled, skipping for flag: #{flag_key}")
@@ -99,12 +121,14 @@ module Zenmanage
           attempt += 1
           post_usage(flag_key, usage_headers(flag_key, context, default_value))
           @logger.debug("Reported usage for flag: #{flag_key}")
-        rescue StandardError => e
+        rescue *RETRYABLE_USAGE_ERRORS => e
           if attempt < MAX_RETRIES
             sleep(RETRY_DELAY_SECONDS * (2**(attempt - 1)))
             retry
           end
           @logger.warn("Failed to report usage for flag '#{flag_key}' after #{MAX_RETRIES} attempts: #{e.message}")
+        rescue StandardError => e
+          @logger.warn("Failed to report usage for flag '#{flag_key}': #{e.message}")
         end
       end
     end

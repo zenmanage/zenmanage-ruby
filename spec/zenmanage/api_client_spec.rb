@@ -127,8 +127,7 @@ RSpec.describe Zenmanage::ApiClient do
       usage_stub = stub_request(:post, "#{api_url}/v1/flags/my-flag/usage")
                    .to_return(status: 200, body: "")
 
-      client.report_usage("my-flag")
-      sleep(0.05) # Let the thread fire
+      client.report_usage("my-flag").join
 
       expect(usage_stub).to have_been_requested
     end
@@ -137,16 +136,16 @@ RSpec.describe Zenmanage::ApiClient do
       stub_request(:post, "#{api_url}/v1/flags/failing-flag/usage")
         .to_return(status: 500, body: "Error")
 
-      expect { client.report_usage("failing-flag") }.not_to raise_error
-      sleep(0.05)
+      thread = nil
+      expect { thread = client.report_usage("failing-flag") }.not_to raise_error
+      thread.join
     end
 
     it "sends the default value header" do
       usage_stub = stub_request(:post, "#{api_url}/v1/flags/new-ui/usage")
                    .to_return(status: 200, body: "")
 
-      client.report_usage("new-ui", nil, true)
-      sleep(0.05)
+      client.report_usage("new-ui", nil, true).join
 
       expect(usage_stub.with(headers: { "X-ZEN-Default-Value" => '{"new-ui":true}' })).to have_been_requested
     end
@@ -155,8 +154,7 @@ RSpec.describe Zenmanage::ApiClient do
       usage_stub = stub_request(:post, "#{api_url}/v1/flags/num-flag/usage")
                    .to_return(status: 200, body: "")
 
-      client.report_usage("num-flag", nil, 42)
-      sleep(0.05)
+      client.report_usage("num-flag", nil, 42).join
 
       expect(usage_stub.with(headers: { "X-ZEN-Default-Value" => '{"num-flag":42}' })).to have_been_requested
     end
@@ -165,8 +163,7 @@ RSpec.describe Zenmanage::ApiClient do
       usage_stub = stub_request(:post, "#{api_url}/v1/flags/new-ui/usage")
                    .to_return(status: 200, body: "")
 
-      client.report_usage("new-ui")
-      sleep(0.05)
+      client.report_usage("new-ui").join
 
       expect(usage_stub.with { |req| !req.headers.key?("X-ZEN-Default-Value") }).to have_been_requested
     end
@@ -175,8 +172,7 @@ RSpec.describe Zenmanage::ApiClient do
       usage_stub = stub_request(:post, "#{api_url}/v1/flags/num-flag/usage")
                    .to_return(status: 200, body: "")
 
-      client.report_usage("num-flag", Zenmanage::Context.single("user", "u-1"), 42)
-      sleep(0.05)
+      client.report_usage("num-flag", Zenmanage::Context.single("user", "u-1"), 42).join
 
       expect(usage_stub.with(headers: {
                                "X-ZEN-Default-Value" => '{"num-flag":42}',
@@ -191,10 +187,29 @@ RSpec.describe Zenmanage::ApiClient do
       unserializable = {}
       unserializable["self"] = unserializable # triggers JSON::NestingError
 
-      client.report_usage("new-ui", nil, unserializable)
-      sleep(0.05)
+      client.report_usage("new-ui", nil, unserializable).join
 
       expect(usage_stub.with { |req| !req.headers.key?("X-ZEN-Default-Value") }).to have_been_requested
+    end
+
+    it "retries a transient network error and eventually succeeds" do
+      usage_stub = stub_request(:post, "#{api_url}/v1/flags/flaky-flag/usage")
+                   .to_raise(Net::OpenTimeout)
+                   .then
+                   .to_return(status: 200, body: "")
+
+      client.report_usage("flaky-flag").join
+
+      expect(usage_stub).to have_been_requested.times(2)
+    end
+
+    it "does not retry a non-transient error, avoiding a duplicate request" do
+      usage_stub = stub_request(:post, "#{api_url}/v1/flags/buggy-flag/usage")
+                   .to_raise(RuntimeError.new("boom"))
+
+      client.report_usage("buggy-flag").join
+
+      expect(usage_stub).to have_been_requested.times(1)
     end
   end
 end

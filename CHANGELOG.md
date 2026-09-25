@@ -29,6 +29,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `ApiClient#report_usage`'s background retry no longer treats every `StandardError` as
+  retryable. Only actual transient/connection errors (timeouts, connection resets, DNS/SSL
+  failures, etc.) trigger a retry now; any other error is logged once and the report is not
+  retried, eliminating a source of duplicate usage-report requests.
 - `Flag.from_hash` now rejects flags of a type this SDK release doesn't know how to
   evaluate instead of silently parsing them. An unrecognized flag is dropped
   (and logged once) the same way a flag with malformed rules already was, so lookups for
@@ -53,6 +57,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added a `.gitignore` and untracked the build artifacts the repo had been versioning
   (`vendor/bundle/`, `coverage/`, `.rspec_status`). The published gem is unaffected —
   the gemspec builds `spec.files` from an explicit glob.
+- Replaced the `sleep(0.05)`-based synchronization in the usage-report specs with a
+  deterministic wait for the background thread `ApiClient#report_usage` spawns (join the
+  thread directly in `api_client_spec.rb`, or via a `wait_for_background_threads` spec
+  helper where the thread reference isn't exposed), removing a source of CI flakiness.
+- Added a suite-wide `spec_helper.rb` teardown that joins any usage-report thread still
+  running after an example finishes. Almost every `FlagManager#single` example spawns one
+  of these (usage reporting defaults to on), and most never waited on it; an unjoined
+  thread could finish mid-way through the *next* example and register its request against
+  that example's freshly-reset WebMock stubs, which is what actually produced the
+  double-counted request in ZEN-1745 rather than a genuine mid-request retry.
 
 ## [1.0.0] — 2024-01-01
 
