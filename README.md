@@ -63,6 +63,9 @@ layout = client.flags.single("checkout-layout", "control").as_string
 
 # Number flag
 limit = client.flags.single("max-items", 10).as_number
+
+# JSON flag (structured object/array values)
+config = client.flags.single("theme-config", { "mode" => "light" }).as_json
 ```
 
 ---
@@ -127,6 +130,16 @@ variant = flags.single("checkout-layout", "control").as_string
 ```ruby
 limit = flags.single("max-results", 20).as_number
 # => 20.0
+```
+
+### JSON flags
+
+```ruby
+# Structured configuration values (both JSON objects and JSON arrays
+# decode to their natural Ruby shape -- a Hash or an Array)
+theme = flags.single("theme-config", { "mode" => "light", "accent" => "#4f46e5" }).as_json
+
+rollout_plan = flags.single("rollout-plan", []).as_json
 ```
 
 ### Listing all flags
@@ -197,9 +210,10 @@ Zenmanage::RolloutBucket.in_bucket?("my-salt", "user-42", 50) # => true or false
 ### Inline defaults
 
 ```ruby
-flags.single("missing-flag", false)     # boolean default
-flags.single("missing-flag", "control") # string default
-flags.single("missing-flag", 10)        # number default
+flags.single("missing-flag", false)          # boolean default
+flags.single("missing-flag", "control")      # string default
+flags.single("missing-flag", 10)             # number default
+flags.single("missing-flag", { "a" => 1 })   # json default (also accepts an Array)
 ```
 
 ### DefaultsCollection
@@ -214,6 +228,46 @@ defaults = Zenmanage::DefaultsCollection.from_hash(
 scoped_flags = client.flags.with_defaults(defaults)
 scoped_flags.single("feature-a").enabled?  # falls back to true if not in API
 ```
+
+A default's Ruby class determines the type of the synthesized flag: `Hash`/`Array` values are
+typed `json` (and exposed via `as_json`), not stringified.
+
+---
+
+## Value Types & Cross-Type Coercion
+
+A flag's `type` is one of `boolean`, `string`, `number`, or `json`. Each type has a matching
+accessor (`as_bool`, `as_string`, `as_number`, `as_json`), plus `enabled?` for boolean flags
+specifically.
+
+**`as_json`** returns the decoded value as a Ruby `Hash` or `Array` — a JSON object decodes to a
+`Hash`, a JSON array to an `Array` — matching how the rest of the SDK already parses API
+responses.
+
+**Calling the "wrong" accessor for a flag's type never raises.** Each accessor only recognizes
+its own value wrapper (`{"boolean" => ...}`, `{"string" => ...}`, `{"number" => ...}`,
+`{"json" => ...}`) and falls back to a safe zero value for every other type — it never attempts a
+lossy conversion between types:
+
+| Called on →<br>Flag type ↓ | `as_bool` | `as_string` | `as_number` | `as_json` |
+|---|---|---|---|---|
+| `boolean` | the bool | `""` | `0` | `{}` |
+| `string` | `true` | the string | `0` | `{}` |
+| `number` | `true` | `""` | the number | `{}` |
+| `json` | `true` | `""` | `0` | the decoded value |
+
+**`as_bool` returns `true` for a `json` flag regardless of the underlying value** (including an
+empty `{}` or `[]`) — use `enabled?`, not `as_bool`, when you specifically mean "is this boolean
+flag on"; `enabled?` returns `false` outright for any non-boolean flag instead. A `json` flag
+whose decoded value isn't itself a `Hash`/`Array` (a bare JSON scalar such as `5` or `"x"`, which
+the API allows but which real flags won't normally use) makes `as_json` return `{}` too — the
+same safe-zero-value behavior as calling it on a non-json flag, rather than wrapping the scalar
+or raising.
+
+**Default values** passed to `single(key, default)` or `DefaultsCollection` are typed from the
+Ruby value's own class: a `Hash` or `Array` default becomes a `json`-typed flag (not a stringified
+fallback), so `as_json` on a missing flag with a `Hash`/`Array` default returns that value
+unchanged.
 
 ---
 

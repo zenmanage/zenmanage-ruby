@@ -50,7 +50,7 @@ module Zenmanage
     # 3. Raises {EvaluationError}
     #
     # @param key [String]
-    # @param default [Boolean, String, Numeric, nil] inline fallback value
+    # @param default [Boolean, String, Numeric, Hash, Array, nil] inline fallback value
     # @return [Flag]
     # @raise [EvaluationError] if the flag is not found and no default is set
     def single(key, default = nil)
@@ -214,6 +214,7 @@ module Zenmanage
       type, wrapped = case default_value
                       when TrueClass, FalseClass then ["boolean", { "boolean" => default_value }]
                       when Integer, Float        then ["number",  { "number"  => default_value }]
+                      when Hash, Array           then ["json",    { "json"    => default_value }]
                       else                            ["string",  { "string"  => default_value.to_s }]
                       end
 
@@ -227,7 +228,7 @@ module Zenmanage
     # The default a lookup for +key+ would fall back to: the inline argument
     # when given, otherwise the {DefaultsCollection} entry (nil if neither).
     #
-    # @return [Boolean, String, Numeric, nil]
+    # @return [Boolean, String, Numeric, Hash, Array, nil]
     def effective_default(key, default)
       default.nil? ? @defaults.get(key) : default
     end

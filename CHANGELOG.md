@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `Flag#as_json` — the SDK now supports the `json` flag type, exposing structured (Hash/Array)
+  flag values alongside the existing `as_bool`/`as_string`/`as_number` accessors. `Hash`/`Array`
+  default values passed to `single` or `DefaultsCollection` are now typed as `json` (previously
+  stringified). See the README's "Value Types & Cross-Type Coercion" section for the full
+  coercion reference.
+
 ### Changed
 
 - Renamed SDK request headers to use a consistent `X-ZEN-` prefix, matching the server-side convention:
@@ -22,8 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `Flag.from_hash` now rejects flags of a type this SDK release doesn't know how to
-  evaluate (i.e. anything other than `boolean`/`string`/`number`, such as the upcoming
-  `json` flag type) instead of silently parsing them. An unrecognized flag is dropped
+  evaluate instead of silently parsing them. An unrecognized flag is dropped
   (and logged once) the same way a flag with malformed rules already was, so lookups for
   it fall back to the caller's default — same as a missing flag — instead of returning a
   mis-coerced version of the raw value. Every other flag in the same payload is unaffected.

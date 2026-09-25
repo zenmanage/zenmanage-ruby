@@ -32,6 +32,10 @@ puts "unknown-string-flag → #{flag.as_string}"
 flag = client.flags.single("unknown-number-flag", 5)
 puts "unknown-number-flag → #{flag.as_number}"
 
+# JSON (Hash and Array defaults are both typed as json, not stringified)
+flag = client.flags.single("unknown-json-flag", { "mode" => "light" })
+puts "unknown-json-flag → #{flag.as_json}"
+
 # ── DefaultsCollection ────────────────────────────────────────────────────────
 puts "\n=== DefaultsCollection ==="
 
@@ -39,6 +43,7 @@ defaults = Zenmanage::DefaultsCollection.from_hash(
   "feature-a" => true,
   "feature-b" => "variant-b",
   "feature-c" => 42,
+  "feature-d" => { "mode" => "light" },
 )
 
 flags = client.flags.with_defaults(defaults)
@@ -46,6 +51,7 @@ flags = client.flags.with_defaults(defaults)
 puts "feature-a → #{flags.single("feature-a").as_bool}"
 puts "feature-b → #{flags.single("feature-b").as_string}"
 puts "feature-c → #{flags.single("feature-c").as_number}"
+puts "feature-d → #{flags.single("feature-d").as_json}"
 
 # ── Raises when no default available ─────────────────────────────────────────
 puts "\n=== Error Handling ==="

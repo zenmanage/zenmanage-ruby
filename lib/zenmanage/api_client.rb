@@ -86,7 +86,7 @@ module Zenmanage
     #
     # @param flag_key [String]
     # @param context [Context, nil]
-    # @param default_value [Boolean, String, Numeric, nil] fallback value the caller used, if any
+    # @param default_value [Boolean, String, Numeric, Hash, Array, nil] fallback value the caller used, if any
     def report_usage(flag_key, context = nil, default_value = nil)
       unless @enable_usage_reporting
         @logger.debug("Usage reporting disabled, skipping for flag: #{flag_key}")

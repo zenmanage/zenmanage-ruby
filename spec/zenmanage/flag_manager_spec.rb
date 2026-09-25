@@ -369,7 +369,7 @@ RSpec.describe Zenmanage::FlagManager do
     end
   end
 
-  describe "unknown flag types (e.g. a json flag this release predates)" do
+  describe "unknown flag types (e.g. a hypothetical future type this release predates)" do
     let(:logger) { instance_double(Logger, debug: nil, info: nil, warn: nil, error: nil) }
 
     subject(:manager) do
@@ -387,7 +387,7 @@ RSpec.describe Zenmanage::FlagManager do
         build_boolean_flag(key: "flag-bool", enabled: true),
         build_string_flag(key: "flag-string", value: "control"),
         build_number_flag(key: "flag-number", value: 42),
-        build_json_flag(key: "flag-json"),
+        build_unknown_type_flag(key: "flag-unknown"),
       ]
     end
 
@@ -405,28 +405,28 @@ RSpec.describe Zenmanage::FlagManager do
       expect { manager.all }.not_to raise_error
     end
 
-    it "falls back to the inline default for the json-typed flag instead of returning its raw value" do
+    it "falls back to the inline default for the unknown-typed flag instead of returning its raw value" do
       stub_api_with(mixed_payload)
 
-      flag = manager.single("flag-json", "fallback")
+      flag = manager.single("flag-unknown", "fallback")
       expect(flag.as_string).to eq("fallback")
     end
 
-    it "falls back to the DefaultsCollection value for the json-typed flag" do
+    it "falls back to the DefaultsCollection value for the unknown-typed flag" do
       stub_api_with(mixed_payload)
-      defaults = Zenmanage::DefaultsCollection.from_hash("flag-json" => "fallback")
+      defaults = Zenmanage::DefaultsCollection.from_hash("flag-unknown" => "fallback")
 
-      flag = manager.with_defaults(defaults).single("flag-json")
+      flag = manager.with_defaults(defaults).single("flag-unknown")
       expect(flag.as_string).to eq("fallback")
     end
 
-    it "raises EvaluationError for the json-typed flag when no default is available, same as a missing flag" do
+    it "raises EvaluationError for the unknown-typed flag when no default is available, same as a missing flag" do
       stub_api_with(mixed_payload)
 
-      expect { manager.single("flag-json") }.to raise_error(Zenmanage::EvaluationError, /not found/)
+      expect { manager.single("flag-unknown") }.to raise_error(Zenmanage::EvaluationError, /not found/)
     end
 
-    it "excludes the json-typed flag from #all while keeping the others" do
+    it "excludes the unknown-typed flag from #all while keeping the others" do
       stub_api_with(mixed_payload)
 
       expect(manager.all.map(&:key)).to contain_exactly("flag-bool", "flag-string", "flag-number")
@@ -436,7 +436,57 @@ RSpec.describe Zenmanage::FlagManager do
       stub_api_with(mixed_payload)
 
       manager.all
-      expect(logger).to have_received(:warn).with(/json/).once
+      expect(logger).to have_received(:warn).with(/duration/).once
+    end
+  end
+
+  describe "json flags" do
+    let(:mixed_payload) do
+      [
+        build_boolean_flag(key: "flag-bool", enabled: true),
+        build_json_flag(key: "flag-json", value: { "nested" => { "a" => 1, "b" => [2, 3] } }),
+      ]
+    end
+
+    it "evaluates normally alongside other types" do
+      stub_api_with(mixed_payload)
+
+      flag = manager.single("flag-json")
+      expect(flag.type).to eq("json")
+      expect(flag.as_json).to eq("nested" => { "a" => 1, "b" => [2, 3] })
+    end
+
+    it "is included in #all" do
+      stub_api_with(mixed_payload)
+
+      flags = manager.all
+      expect(flags.map(&:key)).to contain_exactly("flag-bool", "flag-json")
+      expect(flags.find { |f| f.key == "flag-json" }.as_json).to eq("nested" => { "a" => 1, "b" => [2, 3] })
+    end
+
+    it "falls back to an inline Hash default typed as json, not stringified" do
+      stub_api_with([])
+
+      flag = manager.single("missing-config", { "fallback" => true })
+      expect(flag.type).to eq("json")
+      expect(flag.as_json).to eq("fallback" => true)
+    end
+
+    it "falls back to an inline Array default typed as json" do
+      stub_api_with([])
+
+      flag = manager.single("missing-list", [1, 2, 3])
+      expect(flag.type).to eq("json")
+      expect(flag.as_json).to eq([1, 2, 3])
+    end
+
+    it "falls back to a DefaultsCollection Hash default typed as json" do
+      stub_api_with([])
+      defaults = Zenmanage::DefaultsCollection.from_hash("missing-config" => { "fallback" => true })
+
+      flag = manager.with_defaults(defaults).single("missing-config")
+      expect(flag.type).to eq("json")
+      expect(flag.as_json).to eq("fallback" => true)
     end
   end
 
