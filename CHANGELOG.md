@@ -19,6 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Pinned GitHub Actions to commit SHAs and enabled Dependabot updates for them. No SDK behavior changes.
 - Renamed SDK request headers to use a consistent `X-ZEN-` prefix, matching the server-side convention:
   - `X-API-Key` → `X-ZEN-API-KEY`
   - `X-ZENMANAGE-CONTEXT` → `X-ZEN-CONTEXT`
