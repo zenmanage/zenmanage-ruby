@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Pinned GitHub Actions to commit SHAs and enabled Dependabot updates for them. No SDK behavior changes.
+
 ### Added
 
 - `Flag#as_json` — the SDK now supports the `json` flag type, exposing structured (Hash/Array)
