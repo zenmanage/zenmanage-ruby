@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-11-21
+
 ### Added
 
 - `Flag#as_json` — the SDK now supports the `json` flag type, exposing structured (Hash/Array)
@@ -27,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - The API still accepts the old header names as legacy aliases, so this is non-breaking.
 
 - The gemspec now declares `required_ruby_version >= 3.0`, which it previously left unset.
+- Updated the development dependencies `rubocop-rspec` (2 to 3), `rubocop`, `webmock` and `yard`. No changes to the gem's runtime dependencies.
 
 ### Fixed
 
