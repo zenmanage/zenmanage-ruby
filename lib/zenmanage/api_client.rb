@@ -19,7 +19,7 @@ module Zenmanage
     RULES_PATH           = "/v1/flag-json"
     MAX_RETRIES          = 3
     RETRY_DELAY_SECONDS  = 0.1
-    DEFAULT_SDK_VERSION  = "1.0.0"
+    DEFAULT_SDK_VERSION  = "1.1.0"
     RUBY_CLIENT_AGENT    = "zenmanage-ruby"
     RAILS_CLIENT_AGENT   = "zenmanage-rails"
     HTTP_TIMEOUT         = 10
