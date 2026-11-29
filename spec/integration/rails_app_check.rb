@@ -54,6 +54,9 @@ APP_ROOT = Dir.mktmpdir
 FileUtils.mkdir_p(File.join(APP_ROOT, "app/views/pages"))
 File.write(File.join(APP_ROOT, "app/views/pages/show.html.erb"), "<%= feature_enabled?('beta') %>")
 
+# False positive: this is the Rails application itself, not a model, so there are no
+# attributes to protect from mass assignment.
+# nosemgrep: ruby.lang.security.model-attributes-attr-accessible.model-attributes-attr-accessible
 class DummyApp < Rails::Application
   config.root = APP_ROOT
   config.eager_load = false

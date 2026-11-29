@@ -87,6 +87,9 @@ module ReleaseCheck
   end
 
   def run(env, *command)
+    # False positive: the command is passed as separate arguments, so no shell parses
+    # it, and every argument is built by this script.
+    # nosemgrep: ruby.lang.security.dangerous-exec.dangerous-exec, ruby_injection_rule-DangerousExec
     return if system(env, *command, out: File::NULL, chdir: Dir.tmpdir)
 
     raise Failure, "Command failed: #{command.first(4).join(" ")}"
