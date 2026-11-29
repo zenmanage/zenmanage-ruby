@@ -16,6 +16,7 @@ require "json"
 require "logger"
 require "stringio"
 require "tmpdir"
+require "fileutils"
 
 include WebMock::API # rubocop:disable Style/MixinUsage
 
@@ -48,8 +49,13 @@ stub_request(:get, "https://cdn.example.com/rules.json")
   .to_return(body: { "version" => "1", "flags" => [boolean_flag("beta", rules: [user_rule("42")])] }.to_json)
 stub_request(:post, %r{https://api\.zenmanage\.com/v1/flags/.*/usage}).to_return(status: 200)
 
+# A real view, so the helper is exercised the way an app's templates call it.
+APP_ROOT = Dir.mktmpdir
+FileUtils.mkdir_p(File.join(APP_ROOT, "app/views/pages"))
+File.write(File.join(APP_ROOT, "app/views/pages/show.html.erb"), "<%= feature_enabled?('beta') %>")
+
 class DummyApp < Rails::Application
-  config.root = Dir.mktmpdir
+  config.root = APP_ROOT
   config.eager_load = false
   config.logger = Logger.new(LOG)
   config.secret_key_base = "x" * 64
@@ -66,9 +72,9 @@ end
 User = Struct.new(:id, :name)
 
 class PagesController < ActionController::Base
-  def show
-    render inline: "<%= feature_enabled?('beta') %>"
-  end
+  protect_from_forgery with: :exception
+
+  def show; end
 
   private
 
