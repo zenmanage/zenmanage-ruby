@@ -145,6 +145,56 @@ RSpec.describe Zenmanage do
     end
   end
 
+  describe "clients sharing a cache" do
+    around do |example|
+      Dir.mktmpdir do |dir|
+        @dir = dir
+        example.run
+      end
+    end
+
+    def client_for(token, api_endpoint: "https://api.zenmanage.com")
+      config = Zenmanage::ConfigBuilder.create
+                                       .with_environment_token(token)
+                                       .with_api_endpoint(api_endpoint)
+                                       .with_cache_backend("filesystem")
+                                       .with_cache_directory(@dir)
+                                       .with_usage_reporting(false)
+                                       .build
+      Zenmanage::Client.new(config)
+    end
+
+    def fetches
+      a_request(:get, "https://api.zenmanage.com/v1/flag-json")
+    end
+
+    before { stub_rules_api(flags: [build_boolean_flag(key: "x")]) }
+
+    it "share rules only within one environment" do
+      client_for("srv_production").flags.all
+      client_for("srv_production").flags.all
+      expect(fetches).to have_been_made.once
+
+      client_for("srv_staging").flags.all
+      expect(fetches).to have_been_made.twice
+    end
+
+    it "keeps the environment token out of the cache" do
+      client_for("srv_production").flags.all
+
+      files = Dir.glob(File.join(@dir, "*"))
+      expect(files.size).to eq(1)
+      expect(File.read(files.first) + files.first).not_to include("srv_production")
+    end
+
+    it "keeps API endpoints apart" do
+      stub_rules_api(flags: [], api_url: "https://api.staging.example.com")
+      client_for("srv_same").flags.all
+
+      expect(client_for("srv_same", api_endpoint: "https://api.staging.example.com").flags.all).to eq([])
+    end
+  end
+
   describe "a custom cache backend" do
     let(:cache) do
       Class.new(Zenmanage::Cache::Base) do
@@ -161,7 +211,7 @@ RSpec.describe Zenmanage do
 
       Zenmanage::Client.new(config).flags.all
 
-      expect(cache.writes.map(&:first)).to eq(["zenmanage_rules"])
+      expect(cache.writes.map(&:first)).to contain_exactly(match(/\Azenmanage_rules_\h{16}\z/))
     end
 
     it "must respond to get and set" do

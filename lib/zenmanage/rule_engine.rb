@@ -64,7 +64,8 @@ module Zenmanage
     end
 
     def identifier_matches?(condition, context, operator, negated)
-      return false if context.identifier.to_s.empty?
+      # `isnull` and `notnull` only mean something for an attribute.
+      return false if operator == :null || context.identifier.to_s.empty?
       # An empty segment has no members, so everyone is outside it. An empty context
       # rule names nobody to compare with.
       return negated && condition.selector == "segment" if condition.values.empty?

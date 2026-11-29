@@ -44,6 +44,34 @@ RSpec.describe Zenmanage::RuleStore do
     expect(api_client).to have_received(:get_rules).once
   end
 
+  it "uses cached rules only for what's left of their TTL" do
+    allow(api_client).to receive(:get_rules).and_return(rules("from-api"))
+    cached = rules("from-cache").merge(described_class::EXPIRES_AT_FIELD => Time.now.to_f + 10)
+    cache.set(described_class::CACHE_KEY, JSON.generate(cached), ttl)
+
+    expect(store.flags.keys).to eq(["from-cache"])
+    advance(11)
+    cache.delete(described_class::CACHE_KEY)
+    expect(store.flags.keys).to eq(["from-api"])
+  end
+
+  it "ignores cached rules whose TTL has passed, even if the cache still returns them" do
+    allow(api_client).to receive(:get_rules).and_return(rules("from-api"))
+    stale = rules("stale").merge(described_class::EXPIRES_AT_FIELD => Time.now.to_f - 1)
+    cache.set(described_class::CACHE_KEY, JSON.generate(stale), ttl)
+
+    expect(store.flags.keys).to eq(["from-api"])
+  end
+
+  it "records when the rules it caches expire" do
+    allow(api_client).to receive(:get_rules).and_return(rules("first"))
+
+    store.flags
+
+    entry = JSON.parse(cache.get(described_class::CACHE_KEY))
+    expect(entry[described_class::EXPIRES_AT_FIELD]).to be_within(5).of(Time.now.to_f + ttl)
+  end
+
   context "with a TTL of zero" do
     let(:ttl) { 0 }
 
@@ -118,6 +146,16 @@ RSpec.describe Zenmanage::RuleStore do
 
       expect { store.refresh! }.to raise_error(Zenmanage::FetchRulesError)
       expect(store.flags.keys).to eq(["first"])
+    end
+
+    it "waits for the retry delay before a reload tries again" do
+      allow(api_client).to receive(:get_rules).and_raise(Zenmanage::FetchRulesError, "down")
+
+      expect { store.refresh! }.to raise_error(Zenmanage::FetchRulesError)
+      3.times { expect(store.flags).to be_empty }
+
+      expect(api_client).to have_received(:get_rules).once
+      expect(store.last_error.message).to eq("down")
     end
 
     it "bypasses the cache" do

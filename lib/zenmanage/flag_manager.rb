@@ -21,10 +21,13 @@ module Zenmanage
     # @param rule_engine [RuleEngine]
     # @param cache_ttl [Integer] seconds before the rules are reloaded
     # @param logger [#debug, #info, #warn, #error]
-    def initialize(api_client:, cache:, rule_engine:, cache_ttl:, logger: NullLogger.new)
+    # @param cache_key [String] where this manager's rules live in the cache
+    def initialize(api_client:, cache:, rule_engine:, cache_ttl:, logger: NullLogger.new, cache_key: CACHE_KEY)
       @api_client  = api_client
       @rule_engine = rule_engine
-      @store       = RuleStore.new(api_client: api_client, cache: cache, cache_ttl: cache_ttl, logger: logger)
+      @store       = RuleStore.new(
+        api_client: api_client, cache: cache, cache_ttl: cache_ttl, logger: logger, cache_key: cache_key,
+      )
       @context     = Context.new("anonymous")
       @defaults    = DefaultsCollection.new
     end

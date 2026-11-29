@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "digest"
+
 require_relative "zenmanage/version"
 require_relative "zenmanage/errors"
 require_relative "zenmanage/hash_access"
@@ -78,6 +80,7 @@ module Zenmanage
         rule_engine: rule_engine,
         cache_ttl: config.cache_ttl,
         logger: config.logger,
+        cache_key: cache_key(config),
       )
     end
 
@@ -91,6 +94,14 @@ module Zenmanage
     end
 
     private
+
+    # Each environment gets its own entry, so clients sharing a cache can't read each
+    # other's rules. A digest, because the token is a secret.
+    def cache_key(config)
+      digest = Digest::SHA256.hexdigest("#{config.api_endpoint}|#{config.environment_token}")
+
+      "#{FlagManager::CACHE_KEY}_#{digest[0, 16]}"
+    end
 
     def build_cache(config)
       return config.cache if config.cache

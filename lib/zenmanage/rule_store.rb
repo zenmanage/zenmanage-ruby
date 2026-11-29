@@ -15,15 +15,18 @@ module Zenmanage
   # @api private
   class RuleStore
     CACHE_KEY = "zenmanage_rules"
+    # Stored with the cached rules, so whoever reads them knows how old they are.
+    EXPIRES_AT_FIELD = "zenmanage_expires_at"
     RELOAD_RETRY_SECONDS = 30
     NO_FLAGS = {}.freeze
 
     # @return [StandardError, nil] why the last load failed, or nil if it succeeded
     attr_reader :last_error
 
-    def initialize(api_client:, cache:, cache_ttl:, logger:)
+    def initialize(api_client:, cache:, cache_ttl:, logger:, cache_key: CACHE_KEY)
       @api_client = api_client
       @cache      = cache
+      @cache_key  = cache_key
       @cache_ttl  = cache_ttl
       @logger     = logger
       @flags      = nil
@@ -43,9 +46,14 @@ module Zenmanage
     # Fetch the rules from the API now, bypassing the cache.
     #
     # @raise [FetchRulesError, InvalidRulesError] if they can't be fetched; the rules
-    #   already in memory are kept
+    #   already in memory are kept and the load is retried as after a failed reload
     def refresh!
-      @mutex.synchronize { load_from_api }
+      @mutex.synchronize do
+        load_from_api
+      rescue StandardError => e
+        record_failure(e)
+        raise
+      end
     end
 
     private
@@ -69,15 +77,19 @@ module Zenmanage
     end
 
     def load_rules
-      cached = cached_flags
-      return load_from_api unless cached
+      flags, lifetime = cached_rules
+      return load_from_api unless flags
 
-      store(cached)
+      store(flags, lifetime)
     rescue StandardError => e
-      @last_error = e
+      record_failure(e)
+    end
+
+    def record_failure(error)
+      @last_error = error
       @expires_at = now + [RELOAD_RETRY_SECONDS, @cache_ttl].min
       fallback = @flags ? "keeping the rules already in memory" : "falling back to configured defaults"
-      @logger.warn("Failed to load rules, #{fallback}: #{e.message}")
+      @logger.warn("Failed to load rules, #{fallback}: #{error.message}")
     end
 
     def load_from_api
@@ -87,34 +99,48 @@ module Zenmanage
 
       write_cache(data)
       # The TTL starts after the cache write, so the next reload can't read this same entry.
-      store(flags)
+      store(flags, @cache_ttl)
       @logger.info("Rules loaded (#{flags.length} flags, TTL: #{@cache_ttl}s)")
     end
 
-    def store(flags)
+    def store(flags, lifetime)
       @flags      = flags
-      @expires_at = now + @cache_ttl
+      @expires_at = now + lifetime
       @last_error = nil
     end
 
-    # @return [Hash{String => Flag}, nil] nil when the cache holds no usable rules
-    def cached_flags
-      cached = @cache.get(CACHE_KEY)
+    # @return [Array(Hash{String => Flag}, Numeric), nil] the cached flags and how many
+    #   more seconds they're good for, or nil when the cache holds no usable rules
+    def cached_rules
+      cached = @cache.get(@cache_key)
       return nil unless cached
 
       data = JSON.parse(cached)
       return nil unless data.is_a?(Hash) && data["flags"].is_a?(Array)
 
+      lifetime = remaining_lifetime(data)
+      return nil unless lifetime.positive?
+
       @logger.debug("Loading rules from cache")
-      parse(data["flags"], "Failed to parse flag")
+      [parse(data["flags"], "Failed to parse flag"), lifetime]
     rescue StandardError => e
       @logger.warn("Failed to read cached rules: #{e.message}")
       nil
     end
 
+    # Rules another process cached are only used for what's left of their TTL. Wall
+    # clock time, because it's compared across processes.
+    def remaining_lifetime(data)
+      expires_at = data[EXPIRES_AT_FIELD]
+      return @cache_ttl unless expires_at.is_a?(Numeric)
+
+      [expires_at - Time.now.to_f, @cache_ttl].min
+    end
+
     # A cache that can't be written to costs a refetch later; it doesn't cost the rules.
     def write_cache(data)
-      @cache.set(CACHE_KEY, JSON.generate(data), @cache_ttl)
+      entry = data.merge(EXPIRES_AT_FIELD => Time.now.to_f + @cache_ttl)
+      @cache.set(@cache_key, JSON.generate(entry), @cache_ttl)
     rescue StandardError => e
       @logger.warn("Failed to cache rules: #{e.message}")
     end

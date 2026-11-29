@@ -386,6 +386,14 @@ RSpec.describe Zenmanage::RuleEngine do
           expect(engine.evaluate(flag_with_rules([rule]), user)).not_to be_nil
         end
 
+        %w[isnull notnull].each do |comparer|
+          it "doesn't match, or fail on, '#{comparer}'" do
+            [%w[user-1], []].each do |values|
+              expect(match?(selector: selector, comparer: comparer, values: values, context: user)).to be(false)
+            end
+          end
+        end
+
         it "never matches a context without an identifier, even negated" do
           expect(match?(selector: selector, comparer: "notin", values: %w[user-2],
                         context: user(identifier: nil))).to be(false)

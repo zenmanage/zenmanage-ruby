@@ -69,7 +69,7 @@ jobs:
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run)) &&
       github.event.repository.private == false &&
-      needs.check.outputs.published == 'false'
+      (needs.check.outputs.published == 'false' || github.run_attempt > 1)
     runs-on: ubuntu-latest
     environment: release
     permissions:
@@ -95,27 +95,37 @@ jobs:
           ruby-version: '3.4'
           bundler-cache: true
 
+      # Asks RubyGems again: another run may have published while this one waited for
+      # its turn, and a re-run may follow a push that already succeeded.
       - name: Build and check the gem
+        id: release
         run: ruby script/release_check.rb
 
       # Used unless a RUBYGEMS_API_KEY secret is set. For the gem's first release,
       # RUBYGEMS_OWNER_ID names the account that owns the pending trusted publisher.
       - name: Get a short-lived RubyGems token (trusted publishing)
-        if: env.HAS_API_KEY != 'true'
+        if: env.HAS_API_KEY != 'true' && steps.release.outputs.published == 'false'
         uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f # v2.2.0
         with:
           owner: ${{ vars.RUBYGEMS_OWNER_ID }}
 
       - name: Push the gem
+        if: steps.release.outputs.published == 'false'
         env:
           RUBYGEMS_API_KEY: ${{ secrets.RUBYGEMS_API_KEY }}
         run: |
           if [ -n "$RUBYGEMS_API_KEY" ]; then export GEM_HOST_API_KEY="$RUBYGEMS_API_KEY"; fi
           gem push "pkg/zenmanage-$VERSION.gem"
 
+      # Also finishes a release whose push succeeded but whose release step failed:
+      # re-run the failed run, which tags the same commit.
       - name: Tag and create the GitHub release
+        if: steps.release.outputs.published == 'false' || github.run_attempt > 1
         env:
           GH_TOKEN: ${{ github.token }}
-        run: >-
-          gh release create "v$VERSION" "pkg/zenmanage-$VERSION.gem"
-          --target "$GITHUB_SHA" --title "v$VERSION" --notes-file pkg/release-notes.md
+        run: |
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "::notice::The v$VERSION release already exists."
+          else
+            gh release create "v$VERSION" --target "$GITHUB_SHA" --title "v$VERSION" --notes-file pkg/release-notes.md
+          fi
