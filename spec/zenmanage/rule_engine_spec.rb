@@ -168,18 +168,17 @@ RSpec.describe Zenmanage::RuleEngine do
         expect(engine.evaluate(flag_with_rules([rule]), context)).to be_nil
       end
 
-      # Unknown comparers have no operator to apply, so they never match — but
-      # a negated unknown comparer still inverts that to a match.
+      # A comparer this release doesn't know has no operator to apply.
       it "does not match on an unrecognised comparer" do
         rule = rule_hash(position: 1, selector: "attribute", selector_subtype: "plan",
                          comparer: "sounds_like", values: ["pro"])
         expect(engine.evaluate(flag_with_rules([rule]), context)).to be_nil
       end
 
-      it "matches on a negated unrecognised comparer" do
+      it "does not match on a negated unrecognised comparer either" do
         rule = rule_hash(position: 1, selector: "attribute", selector_subtype: "plan",
                          comparer: "not_sounds_like", values: ["pro"])
-        expect(engine.evaluate(flag_with_rules([rule]), context)).not_to be_nil
+        expect(engine.evaluate(flag_with_rules([rule]), context)).to be_nil
       end
 
       it "does not match on an unrecognised selector" do
@@ -274,6 +273,187 @@ RSpec.describe Zenmanage::RuleEngine do
         result = engine.evaluate(flag_with_rules([rule]), context)
         expect(result).to be_nil
       end
+    end
+  end
+
+  # The comparers as the API names them, with the API's answers.
+  describe "API comparer semantics" do
+    def match?(selector:, comparer:, values:, context:, selector_subtype: nil)
+      rule = rule_hash(position: 1, selector: selector, selector_subtype: selector_subtype,
+                       comparer: comparer, values: values)
+      !engine.evaluate(flag_with_rules([rule]), context).nil?
+    end
+
+    def user(identifier: "user-1", attributes: {})
+      Zenmanage::Context.new(
+        "user",
+        identifier: identifier,
+        attributes: attributes.map { |key, values| Zenmanage::Attribute.new(key, values) },
+      )
+    end
+
+    describe "an attribute the context doesn't carry" do
+      %w[notequal notin notcontains notstartswith notendswith notregex isnull].each do |comparer|
+        it "matches '#{comparer}'" do
+          expect(match?(selector: "attribute", selector_subtype: "plan", comparer: comparer,
+                        values: ["pro"], context: user)).to be(true)
+        end
+      end
+
+      %w[equal in contains startswith endswith regex notnull gt gte lt lte].each do |comparer|
+        it "doesn't match '#{comparer}'" do
+          expect(match?(selector: "attribute", selector_subtype: "plan", comparer: comparer,
+                        values: ["1"], context: user)).to be(false)
+        end
+      end
+    end
+
+    describe "attribute comparers" do
+      let(:context) { user(attributes: { "tags" => %w[beta gamma], "age" => ["25"] }) }
+
+      [
+        ["tags", "equal", ["beta"], true],
+        ["tags", "equal", %w[alpha beta], false],
+        ["tags", "notequal", ["beta"], false],
+        ["tags", "notequal", ["alpha"], true],
+        ["tags", "contains", ["amm"], true],
+        ["tags", "notcontains", ["amm"], false],
+        ["tags", "notcontains", ["zzz"], true],
+        ["tags", "startswith", ["be"], true],
+        ["tags", "notstartswith", ["be"], false],
+        ["tags", "endswith", ["ma"], true],
+        ["tags", "notendswith", ["ma"], false],
+        ["tags", "in", %w[alpha gamma], true],
+        ["tags", "notin", ["alpha"], true],
+        ["tags", "notin", %w[alpha gamma], false],
+        ["tags", "regex", ["^bet"], true],
+        ["tags", "regex", ["("], false],
+        ["tags", "notregex", ["^bet"], false],
+        ["tags", "equal", [""], false],
+        ["tags", "notequal", [""], false],
+        ["tags", "equal", [], false],
+        ["tags", "isnull", [], false],
+        ["tags", "notnull", [], true],
+        ["tags", "gt", ["1"], false],
+        ["age", "gt", ["24"], true],
+        ["age", "gt", ["25"], false],
+        ["age", "lt", ["26"], true],
+        ["age", "lt", ["25"], false],
+        ["age", "lte", ["25"], true],
+        ["age", "lte", ["24"], false],
+        ["age", "gte", ["not-a-number"], false],
+        ["age", "Greater Than", ["1"], false],
+      ].each do |attribute, comparer, values, expected|
+        it "answers #{expected} for #{attribute} #{comparer} #{values.inspect}" do
+          expect(match?(selector: "attribute", selector_subtype: attribute, comparer: comparer,
+                        values: values, context: context)).to be(expected)
+        end
+      end
+
+      %w[isnull is_null].each do |comparer|
+        it "matches '#{comparer}' when every value is empty" do
+          expect(match?(selector: "attribute", selector_subtype: "plan", comparer: comparer, values: [],
+                        context: user(attributes: { "plan" => [""] }))).to be(true)
+        end
+      end
+
+      %w[notnull not_null].each do |comparer|
+        it "doesn't match '#{comparer}' when every value is empty" do
+          expect(match?(selector: "attribute", selector_subtype: "plan", comparer: comparer, values: [],
+                        context: user(attributes: { "plan" => [""] }))).to be(false)
+        end
+      end
+    end
+
+    %w[context segment].each do |selector|
+      describe "the #{selector} selector" do
+        [
+          ["in", %w[user-1 user-2], false, true],
+          ["in", %w[user-2 user-3], false, false],
+          ["notin", %w[user-1 user-2], false, false],
+          ["notin", %w[user-2 user-3], false, true],
+          ["equal", %w[user-1], false, true],
+          ["notequal", %w[user-1], false, false],
+          ["notequal", %w[user-2], false, true],
+        ].each do |comparer, values, _, expected|
+          it "answers #{expected} for #{comparer} #{values.inspect}" do
+            expect(match?(selector: selector, comparer: comparer, values: values, context: user)).to be(expected)
+          end
+        end
+
+        it "matches 'notin' when the listed identifier belongs to another context type" do
+          rule = typed_rule_hash(selector: selector, comparer: "notin", values: [%w[user-1 organization]])
+          expect(engine.evaluate(flag_with_rules([rule]), user)).not_to be_nil
+        end
+
+        %w[isnull notnull].each do |comparer|
+          it "doesn't match, or fail on, '#{comparer}'" do
+            [%w[user-1], []].each do |values|
+              expect(match?(selector: selector, comparer: comparer, values: values, context: user)).to be(false)
+            end
+          end
+        end
+
+        it "never matches a context without an identifier, even negated" do
+          expect(match?(selector: selector, comparer: "notin", values: %w[user-2],
+                        context: user(identifier: nil))).to be(false)
+        end
+      end
+    end
+
+    it "treats every segment member as a match under 'equal'" do
+      expect(match?(selector: "segment", comparer: "equal", values: %w[user-9 user-1], context: user)).to be(true)
+    end
+
+    it "compares only the first context under 'equal'" do
+      expect(match?(selector: "context", comparer: "equal", values: %w[user-9 user-1], context: user)).to be(false)
+    end
+
+    # Only `[]` is an empty segment. The same rule in every Zenmanage SDK.
+    {
+      "missing" => {},
+      "null" => { "values" => nil },
+      "a number" => { "values" => 7 },
+      "a number entry" => { "values" => [7] },
+      "an entry without an identifier" => { "values" => [{ "id" => "a" }] },
+      "partly unreadable" => { "values" => [{ "identifier" => "someone-else", "type" => "user" }, nil] },
+    }.each do |description, values|
+      %w[equal in notequal notin].each do |comparer|
+        it "matches nothing for '#{comparer}' when the segment's member list is #{description}" do
+          rule = rule_hash(position: 1, selector: "segment", comparer: comparer, values: [])
+          rule["criteria"][0].delete("values")
+          rule["criteria"][0].merge!(values)
+
+          expect(engine.evaluate(flag_with_rules([rule]), user)).to be_nil
+        end
+      end
+    end
+
+    it "reads a bare string as a one-member segment" do
+      rule = rule_hash(position: 1, selector: "segment", comparer: "in", values: [])
+      rule["criteria"][0]["values"] = "user-1"
+
+      expect(engine.evaluate(flag_with_rules([rule]), user)).not_to be_nil
+    end
+
+    it "puts everyone outside an empty segment" do
+      expect(match?(selector: "segment", comparer: "notin", values: [], context: user)).to be(true)
+      expect(match?(selector: "segment", comparer: "in", values: [], context: user)).to be(false)
+    end
+
+    it "matches nobody when a context rule names no context" do
+      expect(match?(selector: "context", comparer: "notin", values: [], context: user)).to be(false)
+    end
+  end
+
+  describe "rules that share a position" do
+    it "keeps the order they arrived in" do
+      context = Zenmanage::Context.new("user", identifier: "u-1")
+      rules = Array.new(40) do |index|
+        rule_hash(position: 0, selector: "context", comparer: "in", values: ["u-1"], result: index.zero?)
+      end
+
+      expect(engine.evaluate(flag_with_rules(rules), context)).to eq("boolean" => true)
     end
   end
 end

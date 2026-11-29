@@ -1,24 +1,21 @@
 # Zenmanage Ruby SDK
 
-[![Gem Version](https://badge.fury.io/rb/zenmanage.svg)](https://badge.fury.io/rb/zenmanage)
-[![CI](https://github.com/zenmanage/zenmanage-ruby/actions/workflows/ci.yml/badge.svg)](https://github.com/zenmanage/zenmanage-ruby/actions)
-[![Coverage](https://img.shields.io/badge/coverage-90%25%2B-brightgreen)](https://github.com/zenmanage/zenmanage-ruby)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![CI](https://github.com/zenmanage/zenmanage-ruby/actions/workflows/ci.yml/badge.svg)](https://github.com/zenmanage/zenmanage-ruby/actions/workflows/ci.yml)
+[![Gem Version](https://img.shields.io/gem/v/zenmanage)](https://rubygems.org/gems/zenmanage)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Codacy Badge](https://app.codacy.com/project/badge/Grade/8b1ba43b6d19440cb5f9c77bfe044c67)](https://app.codacy.com/gh/zenmanage/zenmanage-ruby/dashboard?utm_source=gh&utm_medium=referral&utm_content=&utm_campaign=Badge_grade)
+[![Coverage](https://img.shields.io/badge/coverage-90%25%2B-brightgreen)](https://github.com/zenmanage/zenmanage-ruby/actions/workflows/ci.yml)
 
-The official Ruby SDK for [Zenmanage](https://zenmanage.com) feature flag management.
+Feature flags for Ruby and Rails with [Zenmanage](https://zenmanage.com). Your rules are fetched once, cached and
+evaluated inside your process, so checking a flag doesn't cost a network round trip.
 
----
-
-## Features
-
-- **Local evaluation** — rules are fetched once and cached; every flag evaluation is in-process
-- **Context-aware targeting** — scope flags to users, organisations, or any custom context with attributes
-- **Percentage rollouts** — deterministic CRC32-based bucketing for consistent user experiences
-- **Flexible caching** — memory (default), filesystem (shared across workers), or null (no cache)
-- **Rails integration** — automatic Railtie, per-request middleware, and controller helpers
-- **No runtime dependencies** — uses Ruby's built-in `Net::HTTP` and `Zlib`
-
----
+- Boolean, string, number and JSON flags
+- Targeting by context, segment and attribute
+- Percentage rollouts
+- Defaults for when a flag, or the API, isn't there
+- Memory, filesystem or your own cache
+- Rails integration: controller and view helpers, an install generator and a webhook endpoint
+- No runtime dependencies
 
 ## Installation
 
@@ -28,21 +25,16 @@ Add to your `Gemfile`:
 gem "zenmanage"
 ```
 
-Then:
+Then run `bundle install`, or install it directly with `gem install zenmanage`.
 
-```bash
-bundle install
-```
+Requirements: Ruby 3.2 or later.
 
-Or install directly:
+## Key compatibility
 
-```bash
-gem install zenmanage
-```
+This is a server-side SDK. It takes your environment's **server key** (it starts with `srv_`). Client keys (`cli_`) and
+mobile keys (`mob_`) are rejected when the SDK is configured.
 
----
-
-## Quick Start
+## Quick start
 
 ```ruby
 require "zenmanage"
@@ -53,268 +45,60 @@ config = Zenmanage::ConfigBuilder.create
 
 client = Zenmanage::Client.new(config)
 
-# Boolean flag
-if client.flags.single("dark-mode").enabled?
-  puts "Dark mode is on"
-end
-
-# String variant
-layout = client.flags.single("checkout-layout", "control").as_string
-
-# Number flag
-limit = client.flags.single("max-items", 10).as_number
-
-# JSON flag (structured object/array values)
-config = client.flags.single("theme-config", { "mode" => "light" }).as_json
-```
-
----
-
-## Configuration
-
-### Via builder
-
-```ruby
-config = Zenmanage::ConfigBuilder.create
-  .with_environment_token("srv_your_token")  # required — must start with srv_
-  .with_cache_ttl(3600)                      # seconds; default 3600
-  .with_cache_backend("memory")              # "memory" | "filesystem" | "null"
-  .with_cache_directory("/tmp/zen_cache")    # required for "filesystem" backend
-  .with_usage_reporting(true)                # default true
-  .with_api_endpoint("https://api.zenmanage.com")
-  .with_logger(Rails.logger)
-  .build
-```
-
-### Via environment variables
-
-```bash
-export ZENMANAGE_ENVIRONMENT_TOKEN=srv_your_token
-export ZENMANAGE_CACHE_TTL=3600
-export ZENMANAGE_CACHE_BACKEND=memory
-export ZENMANAGE_CACHE_DIR=/tmp/zen_cache
-export ZENMANAGE_ENABLE_USAGE_REPORTING=true
-export ZENMANAGE_API_ENDPOINT=https://api.zenmanage.com
-```
-
-```ruby
-config = Zenmanage::ConfigBuilder.from_environment.build
-client = Zenmanage::Client.new(config)
-```
-
----
-
-## Flag Evaluation
-
-### Boolean flags
-
-```ruby
-flags = client.flags
-
-if flags.single("new-feature").enabled?
-  # feature is on
-end
-
-flags.single("dark-mode").as_bool     # => true / false
-```
-
-### String variant flags
-
-```ruby
-variant = flags.single("checkout-layout", "control").as_string
-# => "control" | "variant-a" | "variant-b"
-```
-
-### Number flags
-
-```ruby
-limit = flags.single("max-results", 20).as_number
-# => 20.0
-```
-
-### JSON flags
-
-```ruby
-# Structured configuration values (both JSON objects and JSON arrays
-# decode to their natural Ruby shape -- a Hash or an Array)
-theme = flags.single("theme-config", { "mode" => "light", "accent" => "#4f46e5" }).as_json
-
-rollout_plan = flags.single("rollout-plan", []).as_json
-```
-
-### Listing all flags
-
-```ruby
-client.flags.all.each do |flag|
-  puts "#{flag.key}: #{flag.value}"
+if client.flags.single("new-dashboard", false).enabled?
+  puts "Show the new dashboard"
 end
 ```
 
----
+Create one client and reuse it. It holds the loaded rules.
 
-## Context & Targeting
-
-```ruby
-# Simple user context
-ctx = Zenmanage::Context.single("user", current_user.id.to_s, name: current_user.name)
-
-flags = client.flags.with_context(ctx)
-flags.single("beta-feature").enabled?
-
-# Context with attributes (for rule-based targeting)
-ctx = Zenmanage::Context.new("user", identifier: current_user.id.to_s)
-ctx.add_attribute(Zenmanage::Attribute.new("plan",   [current_user.plan]))
-ctx.add_attribute(Zenmanage::Attribute.new("locale", [I18n.locale.to_s]))
-
-flags = client.flags.with_context(ctx)
-
-# Organisation context
-org_ctx = Zenmanage::Context.from_hash(
-  "type"       => "org",
-  "identifier" => current_org.id.to_s,
-  "name"       => current_org.name,
-  "attributes" => [
-    { "key" => "tier", "values" => [current_org.tier] }
-  ]
-)
-
-org_flags = client.flags.with_context(org_ctx)
-```
-
----
-
-## Percentage Rollouts
-
-Rollouts are configured in the Zenmanage dashboard. The SDK buckets users
-deterministically using CRC32 so the same user always gets the same result:
-
-```ruby
-user_ctx = Zenmanage::Context.single("user", "user-42")
-flags    = client.flags.with_context(user_ctx)
-
-if flags.single("new-checkout").enabled?
-  # user-42 is in the rollout percentage
-end
-```
-
-You can also use the bucketing algorithm directly:
-
-```ruby
-Zenmanage::RolloutBucket.in_bucket?("my-salt", "user-42", 50) # => true or false
-```
-
----
-
-## Default Values
-
-### Inline defaults
-
-```ruby
-flags.single("missing-flag", false)          # boolean default
-flags.single("missing-flag", "control")      # string default
-flags.single("missing-flag", 10)             # number default
-flags.single("missing-flag", { "a" => 1 })   # json default (also accepts an Array)
-```
-
-### DefaultsCollection
-
-```ruby
-defaults = Zenmanage::DefaultsCollection.from_hash(
-  "feature-a" => true,
-  "variant"   => "control",
-  "limit"     => 20
-)
-
-scoped_flags = client.flags.with_defaults(defaults)
-scoped_flags.single("feature-a").enabled?  # falls back to true if not in API
-```
-
-A default's Ruby class determines the type of the synthesized flag: `Hash`/`Array` values are
-typed `json` (and exposed via `as_json`), not stringified.
-
----
-
-## Value Types & Cross-Type Coercion
-
-A flag's `type` is one of `boolean`, `string`, `number`, or `json`. Each type has a matching
-accessor (`as_bool`, `as_string`, `as_number`, `as_json`), plus `enabled?` for boolean flags
-specifically.
-
-**`as_json`** returns the decoded value as a Ruby `Hash` or `Array` — a JSON object decodes to a
-`Hash`, a JSON array to an `Array` — matching how the rest of the SDK already parses API
-responses.
-
-**Calling the "wrong" accessor for a flag's type never raises.** Each accessor only recognizes
-its own value wrapper (`{"boolean" => ...}`, `{"string" => ...}`, `{"number" => ...}`,
-`{"json" => ...}`) and falls back to a safe zero value for every other type — it never attempts a
-lossy conversion between types:
-
-| Called on →<br>Flag type ↓ | `as_bool` | `as_string` | `as_number` | `as_json` |
-|---|---|---|---|---|
-| `boolean` | the bool | `""` | `0` | `{}` |
-| `string` | `true` | the string | `0` | `{}` |
-| `number` | `true` | `""` | the number | `{}` |
-| `json` | `true` | `""` | `0` | the decoded value |
-
-**`as_bool` returns `true` for a `json` flag regardless of the underlying value** (including an
-empty `{}` or `[]`) — use `enabled?`, not `as_bool`, when you specifically mean "is this boolean
-flag on"; `enabled?` returns `false` outright for any non-boolean flag instead. A `json` flag
-whose decoded value isn't itself a `Hash`/`Array` (a bare JSON scalar such as `5` or `"x"`, which
-the API allows but which real flags won't normally use) makes `as_json` return `{}` too — the
-same safe-zero-value behavior as calling it on a non-json flag, rather than wrapping the scalar
-or raising.
-
-**Default values** passed to `single(key, default)` or `DefaultsCollection` are typed from the
-Ruby value's own class: a `Hash` or `Array` default becomes a `json`-typed flag (not a stringified
-fallback), so `as_json` on a missing flag with a `Hash`/`Array` default returns that value
-unchanged.
-
----
-
-## Rails Integration
-
-The SDK ships with a Railtie that wires everything up automatically.
+## Rails
 
 ### Setup
 
-Set the environment variable (or configure in an initialiser):
+With `ZENMANAGE_ENVIRONMENT_TOKEN` set, there's nothing else to do: the gem configures itself when your app boots.
+
+To keep the settings in your app, generate an initializer:
 
 ```bash
-export ZENMANAGE_ENVIRONMENT_TOKEN=srv_your_token
+bin/rails generate zenmanage:install
 ```
 
-Or explicitly in `config/initializers/zenmanage.rb`:
-
 ```ruby
-Zenmanage.configure do |c|
-  c.environment_token = Rails.application.credentials.zenmanage_token
-  c.cache_ttl         = 900
+# config/initializers/zenmanage.rb
+Zenmanage.configure do |config|
+  config.environment_token = Rails.application.credentials.zenmanage_environment_token
+  config.cache_ttl         = 300
 end
 ```
 
-### Controller helpers
+You can also set single options in `config/application.rb` or an environment file, which applies when you don't call
+`Zenmanage.configure`:
 
-`zen_flags` and `feature_enabled?` are automatically available in all controllers
-and views:
+```ruby
+config.zenmanage.cache_ttl = 300
+```
+
+Auto-configuration happens after your initializers have run. To read flags while the app is still booting, call
+`Zenmanage.configure` first.
+
+Settings you leave out come from the `ZENMANAGE_*` environment variables. The SDK logs to `Rails.logger`. Without a
+token, your app still boots: it logs a warning and `feature_enabled?` returns the default.
+
+### Controllers and views
+
+`feature_enabled?` and `zen_flags` are available in `ActionController::Base` and `ActionController::API` controllers,
+and in views:
 
 ```ruby
 class ProductsController < ApplicationController
   def show
-    # Boolean check
     @new_layout = feature_enabled?("new-layout")
-
-    # String variant
-    @checkout  = zen_flags.single("checkout-flow", "default").as_string
-
-    # With explicit context
-    ctx   = Zenmanage::Context.single("user", current_user.id.to_s)
-    flags = zen_flags.with_context(ctx)
-    @max  = flags.single("max-items", 10).as_number
+    @checkout   = zen_flags.single("checkout-flow", "control").as_string
+    @page_size  = zen_flags.single("page-size", 20).as_number
   end
 end
 ```
-
-In views:
 
 ```erb
 <% if feature_enabled?("promo-banner") %>
@@ -322,68 +106,258 @@ In views:
 <% end %>
 ```
 
----
-
-## Caching
-
-### Memory (default)
+Outside a controller (jobs, mailers, models), use `Zenmanage.flags`:
 
 ```ruby
-config = Zenmanage::ConfigBuilder.create
-  .with_environment_token("srv_token")
-  .with_cache_backend("memory")
-  .with_cache_ttl(3600)
-  .build
+Zenmanage.flags
+  .with_context(Zenmanage::Context.single("user", user.id.to_s))
+  .single("new-export", false)
+  .enabled?
 ```
 
-Thread-safe and suitable for most single-process deployments. Cached data is
-lost when the process restarts.
+### Who flags are evaluated for
 
-### Filesystem
+If a controller has a `current_user`, flags are evaluated for a `user` context with its `id` and, if it has one, its
+`name`. Both are sent to Zenmanage with usage reports.
 
-```ruby
-config = Zenmanage::ConfigBuilder.create
-  .with_environment_token("srv_token")
-  .with_cache_backend("filesystem")
-  .with_cache_directory("/tmp/zenmanage_cache")
-  .with_cache_ttl(3600)
-  .build
-```
-
-Persists across restarts and can be shared between Puma workers running in
-separate processes.
-
-### Null
+To send something else, or nothing, override the private `zenmanage_context` method:
 
 ```ruby
-config = Zenmanage::ConfigBuilder.create
-  .with_environment_token("srv_token")
-  .with_cache_backend("null")
-  .build
-```
+class ApplicationController < ActionController::Base
+  private
 
-Fetches fresh rules on every call. Useful in tests or CI.
+  def zenmanage_context
+    return unless current_user
 
----
-
-## Error Handling
-
-```ruby
-begin
-  client.flags.single("unknown-flag")
-rescue Zenmanage::EvaluationError => e
-  # Flag not found and no default provided
-  puts e.message
-rescue Zenmanage::FetchRulesError => e
-  # Network / API error after retries
-  puts "Could not fetch rules: #{e.message}"
-rescue Zenmanage::ConfigurationError => e
-  # Invalid SDK configuration
-  puts "Configuration error: #{e.message}"
+    Zenmanage::Context.new(
+      "user",
+      identifier: current_user.id.to_s, # no name sent
+      attributes: [Zenmanage::Attribute.new("plan", [current_user.plan])],
+    )
+  end
 end
 ```
 
----
+Return `nil` to evaluate without a context.
+
+### Sinatra and plain Rack
+
+Without Rails, add the middleware yourself and read the flags from the Rack environment:
+
+```ruby
+use Zenmanage::Rails::Middleware, client
+
+get "/" do
+  env["zenmanage.flags"].single("new-home", false).enabled? ? "new" : "old"
+end
+```
+
+## Flags and values
+
+```ruby
+flags = client.flags
+
+flags.single("new-feature").enabled?          # boolean flags: true / false
+flags.single("checkout-layout").as_string     # string flags
+flags.single("max-results").as_number         # number flags
+flags.single("theme-config").as_json          # JSON flags: a Hash or an Array
+
+flags.all.each { |flag| puts "#{flag.key}: #{flag.value}" }
+```
+
+`single` reports the flag's usage; `all` doesn't.
+
+### Value types and coercion
+
+Calling the "wrong" accessor never raises. Each one reads its own type and returns an empty value for the others. This
+is the same in every Zenmanage SDK.
+
+| Flag type | `as_bool` | `as_string` | `as_number` | `as_json`         |
+|-----------|-----------|-------------|-------------|-------------------|
+| `boolean` | the value | `""`        | `0`         | `{}`              |
+| `string`  | `true`    | the value   | `0`         | `{}`              |
+| `number`  | `true`    | `""`        | the value   | `{}`              |
+| `json`    | `true`    | `""`        | `0`         | the decoded value |
+
+`as_bool` is `true` for every non-boolean flag, whatever its value. To ask whether a boolean flag is on, use
+`enabled?`, which is `false` for any other type.
+
+A JSON flag whose value is a bare scalar (`5`, `"x"`) makes `as_json` return `{}`.
+
+In Rails, `as_json` is also what the JSON encoder calls. To send a flag in a response, render its value or
+`flag.to_h`, for example `render json: zen_flags.all.map(&:to_h)`.
+
+## Contexts and targeting
+
+A context says who you're evaluating for. Targeting rules match its type, identifier and attributes.
+
+```ruby
+context = Zenmanage::Context.new("user", identifier: "user-123", name: "Jane Doe")
+context.add_attribute(Zenmanage::Attribute.new("plan", ["pro"]))
+context.add_attribute(Zenmanage::Attribute.new("teams", ["billing", "platform"]))
+
+flags = client.flags.with_context(context)
+flags.single("beta-feature", false).enabled?
+```
+
+`Zenmanage::Context.single("user", "user-123")` is the short form, and `Zenmanage::Context.from_hash` builds one from a
+Hash:
+
+```ruby
+Zenmanage::Context.from_hash(
+  "type"       => "organization",
+  "identifier" => "org-9",
+  "attributes" => [{ "key" => "tier", "values" => ["enterprise"] }],
+)
+```
+
+`with_context` returns a new manager. The one you called it on doesn't change.
+
+## Percentage rollouts
+
+Start a rollout in Zenmanage. The SDK puts each context in or out of it by its identifier, so the same user gets the
+same answer every time, and raising the percentage only adds users. The bucketing matches the Zenmanage API and the
+other SDKs.
+
+```ruby
+flags = client.flags.with_context(Zenmanage::Context.single("user", "user-42"))
+flags.single("new-checkout", false).enabled?
+```
+
+A context without an identifier isn't in any rollout.
+
+## Defaults
+
+A default is used when a flag isn't in your rules, including when the rules couldn't be loaded.
+
+```ruby
+flags.single("missing-flag", false)            # boolean
+flags.single("missing-flag", "control")        # string
+flags.single("missing-flag", 10)               # number
+flags.single("missing-flag", { "a" => 1 })     # JSON (an Array works too)
+
+defaults = Zenmanage::DefaultsCollection.from_hash("new-search" => false, "page-size" => 20)
+flags = client.flags.with_defaults(defaults)
+flags.single("page-size").as_number
+flags.all                                      # includes defaults for keys your rules don't have
+```
+
+An inline default wins over the collection. With neither, `single` raises `Zenmanage::EvaluationError`.
+
+## Keeping rules fresh
+
+Rules are used for `cache_ttl` seconds (3600 by default), then reloaded by the next flag check. While one thread
+reloads, the others keep using the rules they have. If a reload fails, the current rules stay in use and the SDK tries
+again 30 seconds later (sooner if your TTL is shorter).
+
+Reload now:
+
+```ruby
+client.flags.refresh_rules
+```
+
+`refresh_rules` raises `Zenmanage::FetchRulesError` if the rules can't be fetched, and keeps the ones it had.
+
+### Webhooks
+
+To apply changes as soon as they're published, add a webhook for your environment in Zenmanage and mount the endpoint:
+
+```ruby
+# config/routes.rb
+mount Zenmanage::Webhook::Endpoint.new => "/zenmanage/webhook"
+```
+
+Set `ZENMANAGE_WEBHOOK_SECRET` to the webhook's signing secret (it starts with `whsec_`). The endpoint checks the
+`X-Zenmanage-Signature` header and refreshes the rules. In Sinatra or Rack:
+
+```ruby
+map "/zenmanage/webhook" do
+  run Zenmanage::Webhook::Endpoint.new(client: client)
+end
+```
+
+A webhook reaches one process. With several (Puma workers, several hosts), the others pick the change up when their
+`cache_ttl` passes.
+
+To handle the request yourself, `Zenmanage::Webhook.verify_signature(body, signature_header, secret)` does the check.
+
+## Usage reporting
+
+`single` tells Zenmanage a flag was used, with the context and the default you passed, so you can see which flags are
+live and which are dead code. Reports are sent in the background and never raise.
+
+Turn it off with `with_usage_reporting(false)` (or `config.enable_usage_reporting = false`). To report usage yourself,
+for example after reading a flag from `all`:
+
+```ruby
+client.flags.report_usage("new-checkout", context)
+```
+
+## Configuration
+
+```ruby
+config = Zenmanage::ConfigBuilder.create
+  .with_environment_token("srv_your_server_key")    # required
+  .with_cache_ttl(3600)                             # seconds
+  .with_cache_backend("memory")                     # "memory", "filesystem" or "null"
+  .with_cache_directory("/tmp/zenmanage")           # required for "filesystem"
+  .with_usage_reporting(true)
+  .with_api_endpoint("https://api.zenmanage.com")
+  .with_logger(Logger.new($stdout))
+  .build
+```
+
+Or from environment variables, with `Zenmanage::ConfigBuilder.from_environment.build`:
+
+| Variable                           | Setting                |
+|------------------------------------|------------------------|
+| `ZENMANAGE_ENVIRONMENT_TOKEN`      | server key             |
+| `ZENMANAGE_CACHE_TTL`              | seconds                |
+| `ZENMANAGE_CACHE_BACKEND`          | `memory`, `filesystem`, `null` |
+| `ZENMANAGE_CACHE_DIR`              | filesystem cache path  |
+| `ZENMANAGE_ENABLE_USAGE_REPORTING` | `true` / `false`       |
+| `ZENMANAGE_API_ENDPOINT`           | API URL                |
+| `ZENMANAGE_WEBHOOK_SECRET`         | webhook signing secret |
+
+### Caching
+
+| Backend      | What it does                                                                                   |
+|--------------|------------------------------------------------------------------------------------------------|
+| `memory`     | Default. Per process, gone on restart.                                                         |
+| `filesystem` | Survives restarts and is shared by processes on one machine, such as Puma workers.             |
+| `null`       | Nothing is cached outside the client. Set `cache_ttl` to `0` to fetch the rules on every check. |
+
+To use your own store, pass anything with `get(key)` and `set(key, value, ttl)`:
+
+```ruby
+class RailsCache < Zenmanage::Cache::Base
+  def get(key) = Rails.cache.read(key)
+  def set(key, value, ttl = nil) = Rails.cache.write(key, value, expires_in: ttl)
+end
+
+Zenmanage.configure { |config| config.cache = RailsCache.new }
+```
+
+## Errors
+
+Flag checks don't fail because the API is unreachable: you get your default. These are the errors you can see:
+
+| Error                              | When                                                            |
+|------------------------------------|-----------------------------------------------------------------|
+| `Zenmanage::ConfigurationError`    | A setting is missing or invalid, or `Zenmanage.flags` is called before configuring |
+| `Zenmanage::EvaluationError`       | A flag can't be found and has no default                        |
+| `Zenmanage::FetchRulesError`       | `refresh_rules` couldn't fetch the rules                        |
+| `Zenmanage::InvalidRulesError`     | `refresh_rules` got a response it can't read                    |
+
+All of them subclass `Zenmanage::Error`.
+
+## How requests are identified
+
+The SDK sends `X-ZEN-CLIENT-AGENT: zenmanage-ruby/<version>`, or `zenmanage-rails/<version>` when Rails is loaded.
+
+## Examples
+
+The [`examples`](examples) directory has runnable scripts for flags, contexts, defaults, rollouts, caching and Rails.
 
 ## Development
 
@@ -392,30 +366,17 @@ git clone https://github.com/zenmanage/zenmanage-ruby
 cd zenmanage-ruby
 bundle install
 
-# Run tests
-bundle exec rspec
-
-# Run tests with coverage
-bundle exec rspec --format documentation
-
-# Lint
-bundle exec rubocop
-
-# Generate docs
-bundle exec yard doc
+bundle exec rake                  # tests and lint
+bundle exec rspec                 # tests only, with a coverage report
+ruby script/release_check.rb      # build and check the gem without publishing
+bundle exec yard doc              # API docs
 ```
-
----
 
 ## Contributing
 
-Bug reports and pull requests are welcome on GitHub at
-<https://github.com/zenmanage/zenmanage-ruby>. Please read
-[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) before contributing.
-
----
+Bug reports and pull requests are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) and the
+[Code of Conduct](CODE_OF_CONDUCT.md). To report a vulnerability, see [SECURITY.md](SECURITY.md).
 
 ## License
 
-The gem is available as open source under the terms of the
-[MIT License](https://opensource.org/licenses/MIT).
+[MIT](LICENSE)

@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-require "ostruct"
+require "digest"
 
 require_relative "zenmanage/version"
 require_relative "zenmanage/errors"
@@ -21,7 +21,9 @@ require_relative "zenmanage/cache/memory_cache"
 require_relative "zenmanage/cache/filesystem_cache"
 require_relative "zenmanage/cache/null_cache"
 require_relative "zenmanage/api_client"
+require_relative "zenmanage/rule_store"
 require_relative "zenmanage/flag_manager"
+require_relative "zenmanage/webhook"
 
 # The Zenmanage SDK provides local evaluation of feature flags via
 # server-side rules fetched from the Zenmanage API.
@@ -78,6 +80,7 @@ module Zenmanage
         rule_engine: rule_engine,
         cache_ttl: config.cache_ttl,
         logger: config.logger,
+        cache_key: cache_key(config),
       )
     end
 
@@ -92,7 +95,17 @@ module Zenmanage
 
     private
 
+    # Each environment gets its own entry, so clients sharing a cache can't read each
+    # other's rules. A digest, because the token is a secret.
+    def cache_key(config)
+      digest = Digest::SHA256.hexdigest("#{config.api_endpoint}|#{config.environment_token}")
+
+      "#{FlagManager::CACHE_KEY}_#{digest[0, 16]}"
+    end
+
     def build_cache(config)
+      return config.cache if config.cache
+
       case config.cache_backend
       when "filesystem"
         dir = config.cache_directory || raise(ConfigurationError, "Cache directory required for filesystem cache")
@@ -107,60 +120,64 @@ module Zenmanage
     end
   end
 
+  # What {Zenmanage.configure} yields.
+  ConfigurationProxy = Struct.new(
+    :environment_token, :cache_ttl, :cache_backend, :cache_directory, :enable_usage_reporting,
+    :api_endpoint, :sdk_version, :client_agent, :logger, :cache,
+    keyword_init: true
+  )
+
   class << self
     # The globally configured client (used by Rails helpers).
     #
     # @return [Client, nil]
     attr_accessor :client
 
-    # Set the global client.
-    #
-    # @param client [Client]
-
     # @return [Boolean]
     def client_configured?
       !@client.nil?
     end
 
-    # Configure the global client using a block.
+    # The globally configured client's {FlagManager}.
+    #
+    # @example
+    #   Zenmanage.flags.single("new-checkout", false).enabled?
+    #
+    # @return [FlagManager]
+    # @raise [ConfigurationError] if no client is configured
+    def flags
+      current = client
+      return current.flags if current
+
+      raise ConfigurationError,
+            "Zenmanage isn't configured. Call Zenmanage.configure or set ZENMANAGE_ENVIRONMENT_TOKEN."
+    end
+
+    # Configure the global client using a block. Settings the block leaves alone come
+    # from the `ZENMANAGE_*` environment variables, then from the defaults.
     #
     # @example
     #   Zenmanage.configure do |c|
     #     c.environment_token = ENV["ZENMANAGE_ENVIRONMENT_TOKEN"]
     #     c.cache_ttl         = 1800
     #   end
+    #
+    # @return [Client]
+    # @raise [ConfigurationError] if validation fails
     def configure
-      config_proxy = OpenStruct.new(
-        environment_token: nil,
-        cache_ttl: Configuration::DEFAULT_CACHE_TTL,
-        cache_backend: Configuration::DEFAULT_CACHE_BACKEND,
-        cache_directory: nil,
-        enable_usage_reporting: true,
-        api_endpoint: Configuration::DEFAULT_API_ENDPOINT,
-        sdk_version: nil,
-        client_agent: nil,
-        logger: nil,
-      )
-      yield config_proxy
+      options = ConfigBuilder.from_environment.to_h
+      options[:logger] ||= ::Rails.logger if defined?(::Rails.logger)
+      proxy = ConfigurationProxy.new(**options)
+      yield proxy
 
-      config = Configuration.new(
-        environment_token: config_proxy.environment_token || "",
-        cache_ttl: config_proxy.cache_ttl,
-        cache_backend: config_proxy.cache_backend,
-        cache_directory: config_proxy.cache_directory,
-        enable_usage_reporting: config_proxy.enable_usage_reporting,
-        api_endpoint: config_proxy.api_endpoint,
-        sdk_version: config_proxy.sdk_version,
-        client_agent: config_proxy.client_agent,
-        logger: config_proxy.logger,
-      )
-
-      @client = Client.new(config)
+      settings = proxy.to_h
+      settings[:environment_token] ||= ""
+      @client = Client.new(Configuration.new(**settings))
     end
   end
 end
 
-# Auto-require Rails integration when Rails is available.
+# The Rack middleware and controller helpers work without Rails; the Railtie needs it.
 require_relative "zenmanage/rails/middleware"
 require_relative "zenmanage/rails/controller_helpers"
 require_relative "zenmanage/rails/railtie" if defined?(Rails::Railtie)

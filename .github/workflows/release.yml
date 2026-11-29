@@ -1,0 +1,131 @@
+name: Release
+
+# Publishes the gem to RubyGems when a version that isn't there yet lands on main: bump
+# lib/zenmanage/version.rb, add its CHANGELOG.md section, and merge.
+#
+# Pull requests and manual runs (the default) are dry runs: they build and check the gem
+# and publish nothing. Nothing is ever published while the repository is private.
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Build and check the release without publishing it"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Release check
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.release.outputs.version }}
+      published: ${{ steps.release.outputs.published }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
+        with:
+          ruby-version: '3.4'
+          bundler-cache: true
+
+      - name: Run tests and lint
+        run: bundle exec rake
+
+      - name: Build and check the gem
+        id: release
+        run: ruby script/release_check.rb
+
+      - name: Explain what happens next
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+          PUBLISHED: ${{ steps.release.outputs.published }}
+          PRIVATE: ${{ github.event.repository.private }}
+          DRY_RUN: ${{ github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+        run: |
+          if [ "$PUBLISHED" = "true" ]; then
+            echo "::notice::zenmanage $VERSION is already on RubyGems. Nothing to publish."
+          elif [ "$PRIVATE" = "true" ]; then
+            echo "::notice::Dry run: the repository is private, so zenmanage $VERSION won't be published."
+          elif [ "$DRY_RUN" = "true" ]; then
+            echo "::notice::Dry run: zenmanage $VERSION is ready to publish."
+          else
+            echo "::notice::Publishing zenmanage $VERSION."
+          fi
+
+  publish:
+    name: Publish to RubyGems
+    needs: check
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && !inputs.dry_run)) &&
+      github.event.repository.private == false &&
+      (needs.check.outputs.published == 'false' || github.run_attempt > 1)
+    runs-on: ubuntu-latest
+    environment: release
+    permissions:
+      contents: write # create the tag and the GitHub release
+      id-token: write # RubyGems trusted publishing
+
+    # One publish at a time, never cancelled part way.
+    concurrency:
+      group: release
+      cancel-in-progress: false
+
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
+      HAS_API_KEY: ${{ secrets.RUBYGEMS_API_KEY != '' }}
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ruby/setup-ruby@b3aaceaef7e0ee231b499e7b5f49c03fc1d32199 # v1.338.0
+        with:
+          ruby-version: '3.4'
+          bundler-cache: true
+
+      # Asks RubyGems again: another run may have published while this one waited for
+      # its turn, and a re-run may follow a push that already succeeded.
+      - name: Build and check the gem
+        id: release
+        run: ruby script/release_check.rb
+
+      # Used unless a RUBYGEMS_API_KEY secret is set. For the gem's first release,
+      # RUBYGEMS_OWNER_ID names the account that owns the pending trusted publisher.
+      - name: Get a short-lived RubyGems token (trusted publishing)
+        if: env.HAS_API_KEY != 'true' && steps.release.outputs.published == 'false'
+        uses: rubygems/configure-rubygems-credentials@c6ca7f4bac0e29c9bde8eeae0a0a986b27efa05f # v2.2.0
+        with:
+          owner: ${{ vars.RUBYGEMS_OWNER_ID }}
+
+      - name: Push the gem
+        if: steps.release.outputs.published == 'false'
+        env:
+          RUBYGEMS_API_KEY: ${{ secrets.RUBYGEMS_API_KEY }}
+        run: |
+          if [ -n "$RUBYGEMS_API_KEY" ]; then export GEM_HOST_API_KEY="$RUBYGEMS_API_KEY"; fi
+          gem push "pkg/zenmanage-$VERSION.gem"
+
+      # Also finishes a release whose push succeeded but whose release step failed:
+      # re-run the failed run, which tags the same commit.
+      - name: Tag and create the GitHub release
+        if: steps.release.outputs.published == 'false' || github.run_attempt > 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "::notice::The v$VERSION release already exists."
+          else
+            gh release create "v$VERSION" --target "$GITHUB_SHA" --title "v$VERSION" --notes-file pkg/release-notes.md
+          fi

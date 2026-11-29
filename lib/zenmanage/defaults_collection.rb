@@ -58,6 +58,11 @@ module Zenmanage
       @defaults.dup
     end
 
-    alias as_json to_h
+    # Rails serializers pass an options argument.
+    #
+    # @return [Hash]
+    def as_json(*)
+      to_h
+    end
   end
 end

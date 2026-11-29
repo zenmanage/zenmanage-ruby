@@ -18,7 +18,7 @@ Gem::Specification.new do |spec|
   spec.homepage      = "https://github.com/zenmanage/zenmanage-ruby"
   spec.license       = "MIT"
 
-  spec.required_ruby_version = ">= 3.0"
+  spec.required_ruby_version = ">= 3.2"
 
   spec.files = Dir.glob(%w[
                           lib/**/*.rb
@@ -27,6 +27,8 @@ Gem::Specification.new do |spec|
                           LICENSE
                           CHANGELOG.md
                           CODE_OF_CONDUCT.md
+                          CONTRIBUTING.md
+                          SECURITY.md
                         ])
 
   spec.require_paths = ["lib"]
@@ -36,6 +38,7 @@ Gem::Specification.new do |spec|
     "changelog_uri" => "https://github.com/zenmanage/zenmanage-ruby/blob/main/CHANGELOG.md",
     "documentation_uri" => "https://rubydoc.info/gems/zenmanage",
     "homepage_uri" => spec.homepage,
+    "allowed_push_host" => "https://rubygems.org",
     "source_code_uri" => "https://github.com/zenmanage/zenmanage-ruby",
     "rubygems_mfa_required" => "true",
   }
@@ -44,7 +47,10 @@ Gem::Specification.new do |spec|
   # No external runtime dependencies — uses stdlib Net::HTTP for HTTP requests
   # and stdlib Zlib for CRC32 bucketing.
 
-  # Development dependencies
+  # Development dependencies. actionpack and railties are only for the Rails
+  # integration specs; the gem itself doesn't depend on Rails.
+  spec.add_development_dependency "actionpack",   ">= 7.2"
+  spec.add_development_dependency "railties",     ">= 7.2"
   spec.add_development_dependency "rake",         "~> 13.0"
   spec.add_development_dependency "rspec",        "~> 3.0"
   spec.add_development_dependency "rubocop",      "~> 1.0"

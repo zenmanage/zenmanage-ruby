@@ -47,4 +47,11 @@ RSpec.describe Zenmanage::DefaultsCollection do
       expect(collection.to_h).to eq("x" => 42)
     end
   end
+
+  describe "serialization by Rails" do
+    it "returns to_h when as_json is called with options" do
+      object = Zenmanage::DefaultsCollection.from_hash("a" => 1)
+      expect(object.as_json({})).to eq(object.to_h)
+    end
+  end
 end

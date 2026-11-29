@@ -50,8 +50,9 @@ puts "\n=== Null Cache ==="
 null_config = Zenmanage::ConfigBuilder.create
                                       .with_environment_token(token)
                                       .with_cache_backend("null")
+                                      .with_cache_ttl(0) # fetch the rules on every check
                                       .build
 
 null_client = Zenmanage::Client.new(null_config)
 puts "Flag: #{null_client.flags.single("dark-mode", false).enabled?}"
-puts "Null cache always fetches from API"
+puts "With a null cache and a TTL of 0, every check fetches the rules"

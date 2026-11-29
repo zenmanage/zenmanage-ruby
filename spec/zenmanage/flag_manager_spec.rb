@@ -550,4 +550,88 @@ RSpec.describe Zenmanage::FlagManager do
       expect(flag.as_number).to eq(4.2)
     end
   end
+
+  describe "#all with a DefaultsCollection" do
+    let(:defaults) { Zenmanage::DefaultsCollection.from_hash("flag-a" => false, "only-default" => "fallback") }
+
+    it "adds defaults for keys the rules don't have, keeping the rules' value for the others" do
+      stub_api_with([build_boolean_flag(key: "flag-a", enabled: true)])
+
+      flags = manager.with_defaults(defaults).all
+
+      expect(flags.map(&:key)).to eq(%w[flag-a only-default])
+      expect(flags.first.enabled?).to be(true)
+      expect(flags.last.as_string).to eq("fallback")
+    end
+
+    it "returns the defaults when the rules can't be loaded" do
+      stub_request(:get, "#{api_url}/v1/flag-json").to_return(status: 401)
+
+      expect(manager.with_defaults(defaults).all.map(&:key)).to eq(%w[flag-a only-default])
+    end
+
+    it "skips a nil default" do
+      stub_api_with([])
+
+      expect(manager.with_defaults(Zenmanage::DefaultsCollection.from_hash("nil-default" => nil)).all).to eq([])
+    end
+  end
+
+  describe "a nil default" do
+    it "counts as no default" do
+      stub_api_with([])
+      scoped = manager.with_defaults(Zenmanage::DefaultsCollection.from_hash("missing" => nil))
+
+      expect { scoped.single("missing") }.to raise_error(Zenmanage::EvaluationError)
+    end
+  end
+
+  describe "a symbol flag key" do
+    it "finds the flag" do
+      stub_api_with([build_boolean_flag(key: "dark-mode")])
+
+      expect(manager.single(:"dark-mode").key).to eq("dark-mode")
+    end
+  end
+
+  describe "the error for a missing flag after a failed load" do
+    it "says why the rules failed to load" do
+      stub_request(:get, "#{api_url}/v1/flag-json").to_return(status: 401)
+
+      expect { manager.single("dark-mode") }
+        .to raise_error(Zenmanage::EvaluationError, /rules failed to load: .*HTTP 401/)
+    end
+  end
+
+  describe "sharing rules between scoped managers" do
+    it "loads the rules once for every manager scoped from the same one" do
+      stub_api_with([build_boolean_flag(key: "x")])
+
+      3.times { |i| manager.with_context(Zenmanage::Context.single("user", "u-#{i}")).single("x") }
+      manager.with_defaults(Zenmanage::DefaultsCollection.new).all
+
+      expect(WebMock).to have_requested(:get, "#{api_url}/v1/flag-json").once
+    end
+
+    it "shows a refresh to managers scoped earlier" do
+      stub_api_with([build_boolean_flag(key: "x", enabled: false)])
+      scoped = manager.with_context(Zenmanage::Context.single("user", "u-1"))
+      expect(scoped.single("x").enabled?).to be(false)
+
+      stub_api_with([build_boolean_flag(key: "x", enabled: true)])
+      manager.refresh_rules
+
+      expect(scoped.single("x").enabled?).to be(true)
+    end
+  end
+
+  describe "#report_usage" do
+    it "sends a usage report" do
+      usage = stub_request(:post, "#{api_url}/v1/flags/dark-mode/usage").to_return(status: 200)
+
+      manager.report_usage("dark-mode").join
+
+      expect(usage).to have_been_requested
+    end
+  end
 end

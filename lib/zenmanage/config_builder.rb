@@ -31,6 +31,7 @@ module Zenmanage
       @sdk_version            = nil
       @client_agent           = nil
       @logger                 = nil
+      @cache                  = nil
     end
 
     # Create a new ConfigBuilder instance.
@@ -174,13 +175,21 @@ module Zenmanage
       self
     end
 
-    # Build and return the {Configuration} object.
+    # Use your own cache backend instead of one of the built-in ones.
     #
-    # @return [Configuration]
-    # @raise [ConfigurationError] if validation fails
-    def build
-      Configuration.new(
-        environment_token: @environment_token || "",
+    # @param cache [Cache::Base] anything with `get(key)` and `set(key, value, ttl)`
+    # @return [self]
+    def with_cache(cache)
+      @cache = cache
+      self
+    end
+
+    # The settings gathered so far, keyed as {Configuration#initialize} takes them.
+    #
+    # @return [Hash{Symbol => Object}]
+    def to_h
+      {
+        environment_token: @environment_token,
         cache_ttl: @cache_ttl,
         cache_backend: @cache_backend,
         cache_directory: @cache_directory,
@@ -189,7 +198,18 @@ module Zenmanage
         sdk_version: @sdk_version,
         client_agent: @client_agent,
         logger: @logger,
-      )
+        cache: @cache,
+      }
+    end
+
+    # Build and return the {Configuration} object.
+    #
+    # @return [Configuration]
+    # @raise [ConfigurationError] if validation fails
+    def build
+      options = to_h
+      options[:environment_token] ||= ""
+      Configuration.new(**options)
     end
   end
 end

@@ -28,7 +28,8 @@ module Zenmanage
         path = cache_path(key)
         return nil unless File.exist?(path)
 
-        raw = File.read(path)
+        # Read as UTF-8 whatever the process locale says; rules can hold any text.
+        raw = File.read(path, encoding: "UTF-8")
         data = JSON.parse(raw)
 
         if data["expires_at"] && data["expires_at"] < Time.now.to_f
@@ -52,7 +53,7 @@ module Zenmanage
         path    = cache_path(key)
         expires = ttl ? Time.now.to_f + ttl : nil
         payload = JSON.generate("value" => value, "expires_at" => expires)
-        File.write(path, payload)
+        File.write(path, payload, encoding: "UTF-8")
       rescue SystemCallError => e
         raise CacheError, "Failed to write cache entry '#{key}': #{e.message}"
       end
