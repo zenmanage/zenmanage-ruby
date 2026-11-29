@@ -20,6 +20,27 @@ RSpec.describe "GitHub workflows" do
     end
   end
 
+  describe "Dependabot" do
+    let(:updates) do
+      path = File.expand_path("../.github/dependabot.yml", __dir__)
+      YAML.safe_load_file(path).fetch("updates").to_h { |update| [update["package-ecosystem"], update] }
+    end
+
+    it "watches the gems and the workflow actions every week" do
+      expect(updates.keys).to contain_exactly("bundler", "github-actions")
+      expect(updates.values.map { |u| [u["directory"], u.dig("schedule", "interval")] }).to all(eq(["/", "weekly"]))
+    end
+
+    it "doesn't propose the versions the Gemfile pins out" do
+      gemfile = File.read(File.expand_path("../Gemfile", __dir__), encoding: "UTF-8")
+      pins = gemfile.scan(/^gem "([^"]+)", "< ([^"]+)"/).to_h { |name, limit| [name, [">= #{limit}"]] }
+      ignored = updates.dig("bundler", "ignore").to_h { |entry| [entry["dependency-name"], entry["versions"]] }
+
+      expect(pins).not_to be_empty
+      expect(ignored).to eq(pins)
+    end
+  end
+
   describe "Release" do
     let(:publish) { workflow("release").dig("jobs", "publish") }
 
