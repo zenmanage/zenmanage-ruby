@@ -3,6 +3,7 @@
 [![CI](https://github.com/zenmanage/zenmanage-ruby/actions/workflows/ci.yml/badge.svg)](https://github.com/zenmanage/zenmanage-ruby/actions/workflows/ci.yml)
 [![Gem Version](https://img.shields.io/gem/v/zenmanage)](https://rubygems.org/gems/zenmanage)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Codacy Badge](https://app.codacy.com/project/badge/Grade/8b1ba43b6d19440cb5f9c77bfe044c67)](https://app.codacy.com/gh/zenmanage/zenmanage-ruby/dashboard?utm_source=gh&utm_medium=referral&utm_content=&utm_campaign=Badge_grade)
 [![Coverage](https://img.shields.io/badge/coverage-90%25%2B-brightgreen)](https://github.com/zenmanage/zenmanage-ruby/actions/workflows/ci.yml)
 
 Feature flags for Ruby and Rails with [Zenmanage](https://zenmanage.com). Your rules are fetched once, cached and
