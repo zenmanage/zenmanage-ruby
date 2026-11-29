@@ -2,9 +2,9 @@
 
 module Zenmanage
   module Rails
-    # Rack middleware that makes a per-request {FlagManager} available on the
-    # Rack environment. Controllers and views can use
-    # {Zenmanage::Rails::ControllerHelpers} to access it conveniently.
+    # Rack middleware that makes a {FlagManager} available on the Rack environment.
+    # Controllers and views can use {Zenmanage::Rails::ControllerHelpers} to access
+    # it conveniently.
     #
     # The middleware is registered automatically via the {Railtie} when Rails is
     # present. You can also insert it manually:
@@ -16,15 +16,17 @@ module Zenmanage
       ENV_KEY = "zenmanage.flags"
 
       # @param app [#call] the next Rack application
-      # @param client [Zenmanage::Client] the SDK client to use for flag evaluation
-      def initialize(app, client)
+      # @param client [Zenmanage::Client, nil] the SDK client to use; defaults to the
+      #   global {Zenmanage.client}, looked up on each request
+      def initialize(app, client = nil)
         @app    = app
         @client = client
       end
 
       # @param env [Hash] Rack environment
       def call(env)
-        env[ENV_KEY] = @client.flags
+        client = @client || Zenmanage.client
+        env[ENV_KEY] = client.flags if client
         @app.call(env)
       end
     end

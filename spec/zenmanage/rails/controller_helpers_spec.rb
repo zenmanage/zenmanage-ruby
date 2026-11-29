@@ -166,4 +166,35 @@ RSpec.describe Zenmanage::Rails::ControllerHelpers do
       expect(controller_for(flag_manager).feature_enabled?("missing", default: true)).to be(true)
     end
   end
+
+  describe "an unconfigured app" do
+    let(:controller) { plain_controller_class.new(fake_request_class.new({})) }
+
+    before { allow(Zenmanage).to receive(:client).and_return(nil) }
+
+    it "raises a ConfigurationError from zen_flags" do
+      expect { controller.zen_flags }.to raise_error(Zenmanage::ConfigurationError)
+    end
+
+    it "answers feature_enabled? with the default" do
+      expect(controller.feature_enabled?("beta", default: true)).to be(true)
+    end
+  end
+
+  describe "choosing the context" do
+    it "lets a controller override zenmanage_context" do
+      flag_manager = instance_double(Zenmanage::FlagManager)
+      context = Zenmanage::Context.single("organization", "org-1")
+      allow(flag_manager).to receive(:with_context).with(context).and_return(flag_manager)
+      klass = Class.new(plain_controller_class) do
+        define_method(:zenmanage_context) { context }
+        private :zenmanage_context
+      end
+      request = fake_request_class.new(Zenmanage::Rails::Middleware::ENV_KEY => flag_manager)
+
+      klass.new(request).zen_flags
+
+      expect(flag_manager).to have_received(:with_context).with(context)
+    end
+  end
 end

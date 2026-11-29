@@ -20,7 +20,7 @@ module Zenmanage
     MOBILE_KEY_PREFIX = "mob_"
 
     attr_reader :environment_token, :cache_ttl, :cache_backend, :cache_directory,
-                :enable_usage_reporting, :api_endpoint, :sdk_version, :client_agent, :logger
+                :enable_usage_reporting, :api_endpoint, :sdk_version, :client_agent, :logger, :cache
 
     # @param environment_token [String] server environment token (must start with `srv_`)
     # @param cache_ttl [Integer] seconds rules are cached (default: 3600)
@@ -28,9 +28,10 @@ module Zenmanage
     # @param cache_directory [String, nil] required when cache_backend is `"filesystem"`
     # @param enable_usage_reporting [Boolean] send usage events to the API (default: true)
     # @param api_endpoint [String] override the Zenmanage API endpoint
-    # @param sdk_version [String, nil] override the SDK version reported in the User-Agent
+    # @param sdk_version [String, nil] override the SDK version reported in `X-ZEN-CLIENT-AGENT`
     # @param client_agent [String, nil] override the client agent string
     # @param logger [Logger, nil] custom logger; defaults to a null logger
+    # @param cache [Cache::Base, nil] your own cache backend; used instead of `cache_backend`
     # @raise [ConfigurationError] if any validation fails
     def initialize(
       environment_token:,
@@ -41,7 +42,8 @@ module Zenmanage
       api_endpoint: DEFAULT_API_ENDPOINT,
       sdk_version: nil,
       client_agent: nil,
-      logger: nil
+      logger: nil,
+      cache: nil
     )
       @environment_token     = environment_token
       @cache_ttl             = cache_ttl
@@ -52,6 +54,7 @@ module Zenmanage
       @sdk_version           = sdk_version
       @client_agent          = client_agent
       @logger                = logger || NullLogger.new
+      @cache                 = cache
 
       validate!
     end
@@ -67,6 +70,16 @@ module Zenmanage
       validate_environment_token!
 
       raise ConfigurationError, "cache_ttl must be non-negative" unless cache_ttl >= 0
+
+      validate_cache!
+    end
+
+    def validate_cache!
+      if cache
+        return if cache.respond_to?(:get) && cache.respond_to?(:set)
+
+        raise ConfigurationError, "cache must respond to get and set"
+      end
 
       unless %w[memory filesystem null].include?(cache_backend)
         raise ConfigurationError, "cache_backend is invalid: #{cache_backend}"

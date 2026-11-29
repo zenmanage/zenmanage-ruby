@@ -14,12 +14,14 @@ module Zenmanage
   #
   # Both steps are retried up to three times with exponential back-off.
   # Usage reporting fires-and-forgets and never raises on failure.
+  #
+  # Every request identifies the SDK in `X-ZEN-CLIENT-AGENT` as
+  # `zenmanage-ruby/<version>`, or `zenmanage-rails/<version>` when Rails is loaded.
   class ApiClient
     DEFAULT_API_ENDPOINT = "https://api.zenmanage.com"
     RULES_PATH           = "/v1/flag-json"
     MAX_RETRIES          = 3
     RETRY_DELAY_SECONDS  = 0.1
-    DEFAULT_SDK_VERSION  = "1.1.0"
     RUBY_CLIENT_AGENT    = "zenmanage-ruby"
     RAILS_CLIENT_AGENT   = "zenmanage-rails"
     HTTP_TIMEOUT         = 10
@@ -82,7 +84,7 @@ module Zenmanage
         cdn_url = fetch_cdn_url
         @logger.debug("Fetching rules from CDN: #{cdn_url}")
 
-        body = http_get(cdn_url, headers: { "Accept" => "application/json" })
+        body = http_get(cdn_url, headers: cdn_headers)
         data = JSON.parse(body)
 
         unless data.is_a?(Hash) && data.key?("version") && data["flags"].is_a?(Array)
@@ -108,32 +110,48 @@ module Zenmanage
     # @param default_value [Boolean, String, Numeric, Hash, Array, nil] fallback value the caller used, if any
     # @return [Thread, nil] the background thread doing the reporting, or nil
     #   when usage reporting is disabled. Callers can `join` it to wait
-    #   deterministically for the report to finish (e.g. in tests).
+    #   deterministically for the report to finish (e.g. in tests); its `value` is
+    #   the API's response, or nil if the request couldn't be sent.
     def report_usage(flag_key, context = nil, default_value = nil)
       unless @enable_usage_reporting
         @logger.debug("Usage reporting disabled, skipping for flag: #{flag_key}")
         return
       end
 
-      Thread.new do
-        attempt = 0
-        begin
-          attempt += 1
-          post_usage(flag_key, usage_headers(flag_key, context, default_value))
-          @logger.debug("Reported usage for flag: #{flag_key}")
-        rescue *RETRYABLE_USAGE_ERRORS => e
-          if attempt < MAX_RETRIES
-            sleep(RETRY_DELAY_SECONDS * (2**(attempt - 1)))
-            retry
-          end
-          @logger.warn("Failed to report usage for flag '#{flag_key}' after #{MAX_RETRIES} attempts: #{e.message}")
-        rescue StandardError => e
-          @logger.warn("Failed to report usage for flag '#{flag_key}': #{e.message}")
-        end
-      end
+      Thread.new { send_usage(flag_key, context, default_value) }
     end
 
     private
+
+    # @return [Net::HTTPResponse, nil]
+    def send_usage(flag_key, context, default_value)
+      attempt = 0
+      begin
+        attempt += 1
+        response = post_usage(flag_key, usage_headers(flag_key, context, default_value))
+        log_usage_response(flag_key, response)
+        response
+      rescue *RETRYABLE_USAGE_ERRORS => e
+        if attempt < MAX_RETRIES
+          sleep(RETRY_DELAY_SECONDS * (2**(attempt - 1)))
+          retry
+        end
+        @logger.warn("Failed to report usage for flag '#{flag_key}' after #{MAX_RETRIES} attempts: #{e.message}")
+        nil
+      rescue StandardError => e
+        @logger.warn("Failed to report usage for flag '#{flag_key}': #{e.message}")
+        nil
+      end
+    end
+
+    # A rejected report isn't retried: the API would reject it again.
+    def log_usage_response(flag_key, response)
+      if response.is_a?(Net::HTTPSuccess)
+        @logger.debug("Reported usage for flag: #{flag_key}")
+      else
+        @logger.warn("Usage report for flag '#{flag_key}' was rejected: HTTP #{response.code}")
+      end
+    end
 
     # Headers for a usage report, including the context and the default value
     # the caller fell back to when either applies.
@@ -141,16 +159,21 @@ module Zenmanage
     # @return [Hash{String => String}]
     def usage_headers(flag_key, context, default_value)
       headers = base_headers
-      headers["X-ZEN-CONTEXT"] = JSON.generate(context.to_h) if context && should_send_context?(context)
+      headers["X-ZEN-CONTEXT"] = header_json(context.to_h) if context && should_send_context?(context)
       return headers if default_value.nil?
 
       begin
-        headers["X-ZEN-DEFAULT-VALUE"] = JSON.generate({ flag_key => default_value })
+        headers["X-ZEN-DEFAULT-VALUE"] = header_json({ flag_key => default_value })
       rescue StandardError => e
         @logger.debug("Failed to encode usage default value: #{e.message}")
       end
 
       headers
+    end
+
+    # HTTP headers aren't a safe place for raw UTF-8, so non-ASCII text is escaped.
+    def header_json(value)
+      JSON.generate(value, ascii_only: true)
     end
 
     def post_usage(flag_key, headers)
@@ -174,6 +197,7 @@ module Zenmanage
       path = meta["data"]["path"]
 
       raise InvalidRulesError, "cdn or path fields are not strings" unless cdn.is_a?(String) && path.is_a?(String)
+      raise InvalidRulesError, "CDN URL must use HTTPS" unless cdn.start_with?("https://")
 
       cdn + path
     end
@@ -203,8 +227,17 @@ module Zenmanage
         "Accept" => "application/json",
         "Content-Type" => "application/json",
         "X-ZEN-API-KEY" => @environment_token,
-        "X-ZEN-CLIENT-AGENT" => "#{@client_agent}/#{@sdk_version}",
+        "X-ZEN-CLIENT-AGENT" => client_agent_header,
       }
+    end
+
+    # The CDN is told which SDK is asking, but never given the API key.
+    def cdn_headers
+      { "Accept" => "application/json", "X-ZEN-CLIENT-AGENT" => client_agent_header }
+    end
+
+    def client_agent_header
+      "#{@client_agent}/#{@sdk_version}"
     end
 
     def should_send_context?(context)
@@ -219,21 +252,13 @@ module Zenmanage
     def resolve_client_agent(agent)
       return agent if agent && !agent.empty?
 
-      defined?(Rails) ? RAILS_CLIENT_AGENT : RUBY_CLIENT_AGENT
+      # `::Rails`, not `Rails`: inside this module the bare name is Zenmanage::Rails,
+      # which is always defined.
+      defined?(::Rails::Railtie) ? RAILS_CLIENT_AGENT : RUBY_CLIENT_AGENT
     end
 
     def resolve_sdk_version(version)
-      return version if version && !version.empty?
-
-      gem_version = loaded_gem_version
-      gem_version && !gem_version.empty? ? gem_version : DEFAULT_SDK_VERSION
-    end
-
-    # @return [String, nil] the installed gem's version, or nil if unavailable
-    def loaded_gem_version
-      Gem.loaded_specs["zenmanage"]&.version&.to_s
-    rescue StandardError
-      nil
+      version && !version.empty? ? version : VERSION
     end
   end
 end

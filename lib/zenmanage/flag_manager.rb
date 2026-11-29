@@ -1,13 +1,12 @@
 # frozen_string_literal: true
 
-require "json"
-
 module Zenmanage
   # Orchestrates fetching, caching, and evaluating feature flags.
   #
   # Instances are obtained via {Zenmanage::Client#flags}. The FlagManager is
   # immutable with respect to context and defaults — `with_context` and
-  # `with_defaults` return new instances sharing the underlying API/cache state.
+  # `with_defaults` return new instances that share the loaded rules, so rules are
+  # fetched once per client and a refresh is seen by every manager.
   #
   # @example
   #   flags = client.flags
@@ -15,33 +14,38 @@ module Zenmanage
   #
   #   flags.single("dark-mode").enabled?
   class FlagManager
-    CACHE_KEY = "zenmanage_rules"
+    CACHE_KEY = RuleStore::CACHE_KEY
 
     # @param api_client [ApiClient]
     # @param cache [Cache::Base]
     # @param rule_engine [RuleEngine]
-    # @param cache_ttl [Integer]
+    # @param cache_ttl [Integer] seconds before the rules are reloaded
     # @param logger [#debug, #info, #warn, #error]
     def initialize(api_client:, cache:, rule_engine:, cache_ttl:, logger: NullLogger.new)
       @api_client  = api_client
-      @cache       = cache
       @rule_engine = rule_engine
-      @cache_ttl   = cache_ttl
-      @logger      = logger
+      @store       = RuleStore.new(api_client: api_client, cache: cache, cache_ttl: cache_ttl, logger: logger)
       @context     = Context.new("anonymous")
       @defaults    = DefaultsCollection.new
-      @flags       = nil
-      @mutex       = Mutex.new
     end
 
-    # Return all flags evaluated against the current context.
+    # Return all flags evaluated against the current context. Keys that only exist in
+    # the {DefaultsCollection} are included with their default value, so a total
+    # rule-loading failure returns the configured defaults.
+    #
+    # Does not report usage.
     #
     # @return [Array<Flag>]
     def all
-      load_flags_or_fall_back_to_defaults.map { |flag| evaluate_flag(flag) }
+      loaded = @store.flags
+      fallbacks = @defaults.all.reject { |key, value| loaded.key?(key) || value.nil? }
+
+      loaded.values.map { |flag| evaluate_flag(flag) } +
+        fallbacks.map { |key, value| create_flag_from_default(key, value) }
     end
 
-    # Return a single flag by key, evaluated against the current context.
+    # Return a single flag by key, evaluated against the current context, and report
+    # its usage.
     #
     # Priority order when the flag is not found (including when rule-loading
     # failed outright, e.g. an unreachable environment):
@@ -54,28 +58,16 @@ module Zenmanage
     # @return [Flag]
     # @raise [EvaluationError] if the flag is not found and no default is set
     def single(key, default = nil)
-      flag = load_flags_or_fall_back_to_defaults.find { |f| f.key == key }
+      key = key.to_s
+      flag = @store.flags[key]
+      # The default the caller would have fallen back to is recorded on every usage
+      # report, not only on the fallback paths.
+      fallback = default.nil? ? @defaults.get(key) : default
 
-      if flag
-        # Report the default the caller would have fallen back to as well, so
-        # it's recorded on every usage report and not only on the fallback paths
-        report_usage(key, usage_context, effective_default(key, default))
-        return evaluate_flag(flag)
-      end
+      raise EvaluationError, not_found_message(key) if flag.nil? && fallback.nil?
 
-      # Inline default takes priority over collection
-      unless default.nil?
-        report_usage(key, usage_context, default)
-        return create_flag_from_default(key, default)
-      end
-
-      if @defaults.has?(key)
-        fallback_default = @defaults.get(key)
-        report_usage(key, usage_context, fallback_default)
-        return create_flag_from_default(key, fallback_default)
-      end
-
-      raise EvaluationError, "Flag not found: #{key}"
+      report_usage(key, usage_context, fallback)
+      flag ? evaluate_flag(flag) : create_flag_from_default(key, fallback)
     end
 
     # Return a new FlagManager with the given context applied.
@@ -83,7 +75,7 @@ module Zenmanage
     # @param context [Context]
     # @return [FlagManager]
     def with_context(context)
-      clone_with(context: context)
+      dup.tap { |copy| copy.context = context }
     end
 
     # Return a new FlagManager with the given defaults applied.
@@ -91,84 +83,37 @@ module Zenmanage
     # @param defaults [DefaultsCollection]
     # @return [FlagManager]
     def with_defaults(defaults)
-      clone_with(defaults: defaults)
+      dup.tap { |copy| copy.defaults = defaults }
     end
 
-    # Force a refresh of the rules from the API.
+    # Fetch the rules from the API now, bypassing the cache.
     #
     # @return [void]
+    # @raise [FetchRulesError, InvalidRulesError] if they can't be fetched; the rules
+    #   already loaded are kept
     def refresh_rules
-      @logger.info("Refreshing rules from API")
-      load_rules_from_api
+      @store.refresh!
     end
 
-    # @api private
+    # Report that a flag was used. {#single} does this for you.
+    #
+    # @param key [String]
+    # @param context [Context, nil]
+    # @param default_value [Boolean, String, Numeric, Hash, Array, nil]
+    # @return [Thread, nil] the background thread sending the report
     def report_usage(key, context = nil, default_value = nil)
       @api_client.report_usage(key, context, default_value)
     end
 
+    protected
+
+    attr_writer :context, :defaults
+
     private
 
-    # Load the current flag set, falling back to an empty array (so callers
-    # fall through to their own defaults handling) if rule-loading fails
-    # outright — e.g. the environment is totally unreachable (invalid key,
-    # network error, etc).
-    #
-    # @return [Array<Flag>]
-    def load_flags_or_fall_back_to_defaults
-      ensure_rules_loaded
-      @flags || []
-    rescue StandardError => e
-      @logger.warn("Failed to load rules, falling back to configured defaults: #{e.message}")
-      []
-    end
-
-    def ensure_rules_loaded
-      return if @flags
-
-      @mutex.synchronize do
-        return if @flags # Double-checked locking
-        return if load_rules_from_cache
-
-        load_rules_from_api
-      end
-    end
-
-    # @return [Boolean] whether the cache held usable rules
-    def load_rules_from_cache
-      cached = @cache.get(CACHE_KEY)
-      return false unless cached
-
-      @logger.debug("Loading rules from cache")
-      data = JSON.parse(cached)
-      return false unless data.is_a?(Hash) && data["flags"].is_a?(Array)
-
-      @flags = parse_flags(data["flags"], "Failed to parse flag")
-      true
-    rescue JSON::ParserError => e
-      @logger.warn("Failed to parse cached rules: #{e.message}")
-      false
-    end
-
-    # Build flags from their payloads, dropping (and logging) any that fail.
-    #
-    # @return [Array<Flag>]
-    def parse_flags(flag_data, error_prefix)
-      flag_data.filter_map do |fd|
-        Flag.from_hash(fd)
-      rescue StandardError => e
-        @logger.warn("#{error_prefix}: #{e.message}")
-        nil
-      end
-    end
-
-    def load_rules_from_api
-      @logger.info("Fetching rules from API")
-      data   = @api_client.get_rules
-      @flags = parse_flags(data["flags"], "Failed to parse flag from API")
-
-      @cache.set(CACHE_KEY, JSON.generate(data), @cache_ttl)
-      @logger.info("Rules cached (#{@flags.length} flags, TTL: #{@cache_ttl}s)")
+    def not_found_message(key)
+      error = @store.last_error
+      error ? "Flag not found: #{key} (rules failed to load: #{error.message})" : "Flag not found: #{key}"
     end
 
     def evaluate_flag(flag)
@@ -237,14 +182,6 @@ module Zenmanage
       Flag.new(version: "default", type: type, key: key, name: key, target: target)
     end
 
-    # The default a lookup for +key+ would fall back to: the inline argument
-    # when given, otherwise the {DefaultsCollection} entry (nil if neither).
-    #
-    # @return [Boolean, String, Numeric, Hash, Array, nil]
-    def effective_default(key, default)
-      default.nil? ? @defaults.get(key) : default
-    end
-
     def usage_context
       return nil if @context.type == "anonymous" &&
                     @context.name.nil? &&
@@ -252,20 +189,6 @@ module Zenmanage
                     @context.attributes.empty?
 
       @context
-    end
-
-    def clone_with(**overrides)
-      copy = self.class.allocate
-      copy.instance_variable_set(:@api_client,  @api_client)
-      copy.instance_variable_set(:@cache,       @cache)
-      copy.instance_variable_set(:@rule_engine, @rule_engine)
-      copy.instance_variable_set(:@cache_ttl,   @cache_ttl)
-      copy.instance_variable_set(:@logger,      @logger)
-      copy.instance_variable_set(:@flags,       @flags)
-      copy.instance_variable_set(:@mutex,       @mutex)
-      copy.instance_variable_set(:@context,     overrides.fetch(:context, @context))
-      copy.instance_variable_set(:@defaults,    overrides.fetch(:defaults, @defaults))
-      copy
     end
   end
 end

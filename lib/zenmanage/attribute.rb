@@ -34,7 +34,12 @@ module Zenmanage
       }
     end
 
-    alias as_json to_h
+    # Rails serializers pass an options argument.
+    #
+    # @return [Hash]
+    def as_json(*)
+      to_h
+    end
 
     # @return [String] e.g. `"plan:pro,enterprise"`
     def to_s

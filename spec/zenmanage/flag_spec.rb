@@ -52,24 +52,42 @@ RSpec.describe Zenmanage::Flag do
       expect(flag.enabled?).to be(false)
     end
 
-    it "returns true for any non-empty string value" do
-      flag = described_class.from_hash(flag_hash(type: "string", value_key: "string", value: "variant"))
-      expect(flag.enabled?).to be(true)
+    [%w[string variant], ["number", 1], ["json", { "a" => 1 }]].each do |type, value|
+      it "returns false for a #{type} flag, which can't be on or off" do
+        flag = described_class.from_hash(flag_hash(type: type, value_key: type, value: value))
+        expect(flag.enabled?).to be(false)
+      end
     end
+  end
 
-    it "returns false for empty string" do
-      flag = described_class.from_hash(flag_hash(type: "string", value_key: "string", value: ""))
-      expect(flag.enabled?).to be(false)
+  # The contract every Zenmanage SDK shares: an accessor reads its own value type and
+  # answers with a safe zero value for the others, except as_bool, which is true for
+  # every non-boolean flag.
+  describe "cross-type coercion contract" do
+    [
+      # type,     value,        as_bool, as_string, as_number, as_json
+      ["boolean", true,         true,    "",        0,         {}],
+      ["boolean", false,        false,   "",        0,         {}],
+      ["string",  "control",    true,    "control", 0,         {}],
+      ["string",  "",           true,    "",        0,         {}],
+      ["string",  "1500",       true,    "1500",    0,         {}],
+      ["number",  1500,         true,    "",        1500,      {}],
+      ["number",  0,            true,    "",        0,         {}],
+      ["number",  2.5,          true,    "",        2.5,       {}],
+      ["json",    { "a" => 1 }, true,    "",        0,         { "a" => 1 }],
+      ["json",    [],           true,    "",        0,         []],
+    ].each do |type, value, *expected|
+      it "holds for a #{type} flag valued #{value.inspect}" do
+        flag = described_class.from_hash(flag_hash(type: type, value_key: type, value: value))
+        expect([flag.as_bool, flag.as_string, flag.as_number, flag.as_json]).to eq(expected)
+      end
     end
+  end
 
-    it "returns true for non-zero number" do
-      flag = described_class.from_hash(flag_hash(type: "number", value_key: "number", value: 1))
-      expect(flag.enabled?).to be(true)
-    end
-
-    it "returns false for zero" do
-      flag = described_class.from_hash(flag_hash(type: "number", value_key: "number", value: 0))
-      expect(flag.enabled?).to be(false)
+  describe "serialization by Rails" do
+    it "returns the flag's data when a serializer passes options to as_json" do
+      flag = described_class.from_hash(flag_hash(type: "boolean", value_key: "boolean", value: true))
+      expect(flag.as_json({})).to eq(flag.to_h)
     end
   end
 
@@ -101,9 +119,9 @@ RSpec.describe Zenmanage::Flag do
       expect(flag.as_string).to eq("variant-a")
     end
 
-    it "casts boolean true to 'true'" do
+    it "returns an empty string for a boolean flag" do
       flag = described_class.from_hash(flag_hash(type: "boolean", value_key: "boolean", value: true))
-      expect(flag.as_string).to eq("true")
+      expect(flag.as_string).to eq("")
     end
 
     it "returns an empty string for a json flag" do
@@ -118,9 +136,9 @@ RSpec.describe Zenmanage::Flag do
       expect(flag.as_number).to eq(42)
     end
 
-    it "casts string to number" do
+    it "returns 0 for a string flag, even one that looks numeric" do
       flag = described_class.from_hash(flag_hash(type: "string", value_key: "string", value: "3.14"))
-      expect(flag.as_number).to eq(3.14)
+      expect(flag.as_number).to eq(0)
     end
 
     it "returns 0 for a json flag" do
@@ -229,9 +247,8 @@ RSpec.describe Zenmanage::Flag do
       expect(flag.as_string).to eq("abc")
     end
 
-    it "as_number falls back to the boolean value when present" do
-      flag = flag_with_raw("boolean" => true)
-      expect(flag.as_number).to eq(1)
+    it "as_string stays empty for a recognised wrapper of another type" do
+      expect(flag_with_raw("number" => 3).as_string).to eq("")
     end
 
     it "as_number falls back to the first numeric value" do

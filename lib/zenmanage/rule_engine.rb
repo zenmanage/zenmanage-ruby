@@ -4,157 +4,146 @@ module Zenmanage
   # Evaluates targeting rules against a {Context} to determine the applicable flag value.
   #
   # Supports three selector types:
-  # - `"segment"` / `"context"` — matches the context identifier
-  # - `"attribute"` — matches a specific context attribute value
+  # - `"context"` — compares the context identifier (and type) with the rule's contexts
+  # - `"segment"` — checks whether the context belongs to the rule's segment members
+  # - `"attribute"` — compares the values of one context attribute
   #
-  # Supported comparers: `equal`, `not_equal`, `in`, `not_in`, `contains`,
-  # `not_contains`, `starts_with`, `not_starts_with`, `ends_with`, `not_ends_with`,
-  # `gt`, `gte`, `lt`, `lte`, `is_null`, `not_null`, `regex`, `not_regex`
+  # Supported comparers: `equal`, `notequal`, `in`, `notin`, `contains`, `notcontains`,
+  # `startswith`, `notstartswith`, `endswith`, `notendswith`, `gt`, `gte`, `lt`, `lte`,
+  # `isnull`, `notnull`, `regex`, `notregex`. Underscores, hyphens, spaces and case are
+  # ignored, so `not_equal` and `notequal` are the same comparer.
+  #
+  # The semantics follow the Zenmanage API's own rule evaluation: `equal`, `contains` and
+  # the other single-value comparers use the rule's first value, and a negated comparer
+  # matches a context that doesn't carry the attribute at all.
   class RuleEngine
-    OPERATORS = {
-      "equal" => ->(a, e) { a == e },
-      "in" => ->(a, e) { e.is_a?(Array) ? e.include?(a) : e == a },
-      "not_in" => ->(a, e) { e.is_a?(Array) ? !e.include?(a) : e != a },
-      "gt" => ->(a, e) { numeric?(a) && numeric?(e) && a.to_f > e.to_f },
-      "gte" => ->(a, e) { numeric?(a) && numeric?(e) && a.to_f >= e.to_f },
-      "lt" => ->(a, e) { numeric?(a) && numeric?(e) && a.to_f < e.to_f },
-      "lte" => ->(a, e) { numeric?(a) && numeric?(e) && a.to_f <= e.to_f },
-      "isnull" => ->(a, _e) { a.nil? },
-      "contains" => ->(a, e) { a.is_a?(String) && e.is_a?(String) && a.include?(e) },
-      "startswith" => ->(a, e) { a.is_a?(String) && e.is_a?(String) && a.start_with?(e) },
-      "endswith" => ->(a, e) { a.is_a?(String) && e.is_a?(String) && a.end_with?(e) },
-      "regex" => lambda { |a, e|
-        begin
-          a.is_a?(String) && Regexp.new(e).match?(a)
-        rescue StandardError
-          false
-        end
-      },
+    # Each comparer as its positive operator and whether it negates the result.
+    COMPARERS = {
+      "equal" => [:equal, false], "notequal" => [:equal, true],
+      "in" => [:in, false], "notin" => [:in, true],
+      "contains" => [:contains, false], "notcontains" => [:contains, true],
+      "startswith" => [:startswith, false], "notstartswith" => [:startswith, true],
+      "endswith" => [:endswith, false], "notendswith" => [:endswith, true],
+      "regex" => [:regex, false], "notregex" => [:regex, true],
+      "isnull" => [:null, false], "notnull" => [:null, true],
+      "gt" => [:gt, false], "gte" => [:gte, false],
+      "lt" => [:lt, false], "lte" => [:lte, false]
     }.freeze
 
-    private_constant :OPERATORS
+    NUMERIC_OPERATORS = { gt: :>, gte: :>=, lt: :<, lte: :<= }.freeze
+
+    private_constant :COMPARERS, :NUMERIC_OPERATORS
 
     # Evaluate rules for a flag against the provided context.
     #
-    # Rules are sorted by position (lowest first). Returns the value of the first
-    # matching rule, or `nil` if no rule matches.
+    # Rules are sorted by position (lowest first); rules that share a position keep the
+    # order they arrived in. Returns the value of the first matching rule, or `nil` if no
+    # rule matches.
     #
     # @param flag [Flag]
     # @param context [Context]
     # @return [Hash, nil] the matched rule value hash, or `nil`
     def evaluate(flag, context)
-      rules = flag.rules.sort_by(&:position)
+      rules = flag.rules.sort_by.with_index { |rule, index| [rule.position, index] }
 
-      rules.each do |rule|
-        return rule.value.value if matches?(rule.criteria, context)
-      end
-
-      nil
+      rules.find { |rule| matches?(rule.criteria, context) }&.value&.value
     end
 
     private
 
     def matches?(condition, context)
+      operator, negated = COMPARERS[condition.comparer.to_s.downcase.delete("_\\- ")]
+      # A comparer this release doesn't know never matches, negated or not.
+      return false unless operator
+
       case condition.selector
-      when "segment", "context"
-        evaluate_identifier_condition(condition, context)
-      when "attribute"
-        evaluate_attribute_condition(condition, context)
-      else
-        false
+      when "context", "segment" then identifier_matches?(condition, context, operator, negated)
+      when "attribute" then attribute_matches?(condition, context, operator, negated)
+      else false
       end
     end
 
-    def evaluate_identifier_condition(condition, context)
-      identifier = context.identifier
-      return false if identifier.nil?
+    def identifier_matches?(condition, context, operator, negated)
+      return false if context.identifier.to_s.empty?
+      # An empty segment has no members, so everyone is outside it. An empty context
+      # rule names nobody to compare with.
+      return negated && condition.selector == "segment" if condition.values.empty?
 
-      applicable = condition.values.reject { |cv| type_mismatch?(cv, context.type) }
+      listed?(candidates(condition, operator), context, operator) != negated
+    end
 
-      # "in" and "not_in" compare against all values at once
-      if condition.comparer.start_with?("in")
-        return apply_operator(condition.comparer, identifier, applicable.map(&:identifier))
+    # A segment is a membership list, so every member counts under `equal` too.
+    def candidates(condition, operator)
+      return condition.values unless operator == :equal && condition.selector == "context"
+
+      condition.values.first(1)
+    end
+
+    def listed?(values, context, operator)
+      values.any? do |value|
+        applies_to?(value, context) && satisfies?(operator, context.identifier, [value.identifier])
       end
-
-      # Every other operator compares against each value in turn
-      applicable.any? { |cv| apply_operator(condition.comparer, identifier, cv.identifier) }
     end
 
     # A condition value pinned to a different context type never applies.
-    def type_mismatch?(condition_value, context_type)
+    def applies_to?(condition_value, context)
       type = condition_value.type
-      !type.nil? && !type.empty? && type != context_type
+      type.nil? || type.empty? || type == context.type
     end
 
-    def evaluate_attribute_condition(condition, context)
-      subtype = condition.selector_subtype
-      return false if subtype.nil? || subtype.empty?
+    def attribute_matches?(condition, context, operator, negated)
+      name = condition.selector_subtype
+      return false if name.nil? || name.empty?
 
-      attr = context.attribute(subtype)
-      return false if attr.nil?
+      attribute = context.attribute(name)
+      return null?(attribute) != negated if operator == :null
+      # An absent attribute matches no value, so only a negated comparer matches it.
+      return negated if attribute.nil?
 
-      base, negate = normalize_comparer(condition.comparer)
-      result = attribute_matches?(base, attr.values, condition.values.map(&:identifier))
+      expected = condition.values.map(&:identifier)
+      return false unless comparable?(operator, expected)
 
-      negate ? !result : result
+      attribute.values.any? { |actual| satisfies?(operator, actual, expected) } != negated
     end
 
-    # Whether any attribute value satisfies +base+ against any condition value.
-    def attribute_matches?(base, attribute_values, identifiers)
-      # "in" and "not_in" are plain membership rather than an OPERATORS lookup
-      return attribute_values.any? { |av| identifiers.include?(av) } if base == "in"
-
-      match_any?(base, attribute_values, identifiers)
+    # An absent attribute counts as null.
+    def null?(attribute)
+      attribute.nil? || attribute.values.all?(&:empty?)
     end
 
-    # Whether any attribute value matches any condition value under +base+.
-    def match_any?(base, attribute_values, identifiers)
-      op = OPERATORS[base]
-      return false unless op
+    def comparable?(operator, expected)
+      return false if expected.empty?
 
-      attribute_values.any? { |av| identifiers.any? { |cid| op.call(av, cid) } }
+      operator == :in || !expected.first.empty?
     end
 
-    # Apply an operator, handling negation and normalisation.
-    def apply_operator(comparer, actual, expected)
-      base, negate = normalize_comparer(comparer)
-      op = OPERATORS[base]
-      return false unless op
+    # Whether one actual value satisfies the positive +operator+. Only `in` looks past
+    # the first expected value.
+    def satisfies?(operator, actual, expected)
+      value = expected.first
 
-      result = op.call(actual, expected)
-      negate ? !result : result
-    end
-
-    # Normalize a comparer string to canonical form, extracting negation.
-    #
-    # @return [Array(String, Boolean)] [canonical_name, negate?]
-    def normalize_comparer(comparer)
-      op = comparer.to_s.downcase.tr("- ", "")
-
-      negate = false
-      if op.start_with?("not_")
-        negate = true
-        op = op[4..]
-      elsif op.start_with?("not")
-        negate = true
-        op = op[3..]
+      case operator
+      when :in then expected.include?(actual)
+      when :equal then actual == value
+      when :contains then actual.include?(value)
+      when :startswith then actual.start_with?(value)
+      when :endswith then actual.end_with?(value)
+      when :regex then regex_match?(actual, value)
+      else compare_numbers(NUMERIC_OPERATORS.fetch(operator), actual, value)
       end
-
-      # Remove underscores for canonical comparison
-      op = op.delete("_")
-
-      [op, negate]
     end
 
-    # Called from the OPERATORS lambdas, whose +self+ is this class (they are
-    # defined in the class body), so an implicit-receiver call reaches it even
-    # though it is a private class method.
-    def self.numeric?(val)
-      Float(val)
-      true
-    rescue ArgumentError, TypeError
+    def regex_match?(actual, pattern)
+      Regexp.new(pattern).match?(actual)
+    rescue RegexpError
       false
     end
-    private_class_method :numeric?
+
+    def compare_numbers(comparison, actual, expected)
+      left = Float(actual, exception: false)
+      right = Float(expected, exception: false)
+
+      !left.nil? && !right.nil? && left.public_send(comparison, right)
+    end
   end
 end

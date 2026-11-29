@@ -49,4 +49,33 @@ RSpec.describe Zenmanage::Rails::Middleware do
       expect(captured_env["existing.key"]).to eq("value")
     end
   end
+
+  context "without a client of its own" do
+    around do |example|
+      original = Zenmanage.client
+      example.run
+    ensure
+      Zenmanage.client = original
+    end
+
+    let(:seen) { [] }
+    let(:global_middleware) { described_class.new(->(env) { seen << env and [200, {}, []] }) }
+
+    it "uses the global client configured by the time of the request" do
+      global_middleware
+      Zenmanage.client = client
+
+      global_middleware.call({})
+
+      expect(seen.first[described_class::ENV_KEY]).to eq(flag_manager)
+    end
+
+    it "passes the request through when nothing is configured" do
+      Zenmanage.client = nil
+
+      global_middleware.call({})
+
+      expect(seen.first).not_to have_key(described_class::ENV_KEY)
+    end
+  end
 end

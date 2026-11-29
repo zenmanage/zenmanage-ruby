@@ -1,5 +1,5 @@
 AllCops:
-  TargetRubyVersion: 3.0
+  TargetRubyVersion: 3.2
   NewCops: enable
   Exclude:
     - "bin/**/*"
@@ -66,12 +66,6 @@ Naming/AccessorMethodName:
 Naming/PredicateMethod:
   Exclude:
     - "lib/zenmanage/flag.rb"
-
-# Zenmanage.configure yields an OpenStruct so callers can set any config
-# attribute in the block; replacing it would change that public behaviour.
-Style/OpenStructUse:
-  Exclude:
-    - "lib/zenmanage.rb"
 
 # Guard clause style
 Style/GuardClause:

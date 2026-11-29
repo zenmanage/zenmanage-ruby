@@ -212,4 +212,90 @@ RSpec.describe Zenmanage::ApiClient do
       expect(usage_stub).to have_been_requested.times(1)
     end
   end
+
+  describe "identifying the SDK" do
+    def stub_rules
+      stub_request(:get, "#{api_url}/v1/flag-json")
+        .to_return(status: 200, body: { "data" => { "cdn" => cdn_url, "path" => cdn_path } }.to_json)
+      stub_request(:get, "#{cdn_url}#{cdn_path}")
+        .to_return(status: 200, body: { "version" => "1", "flags" => [] }.to_json)
+    end
+
+    let(:agent) { "zenmanage-ruby/#{Zenmanage::VERSION}" }
+
+    it "sends the Ruby client agent and the gem version without Rails" do
+      stub_rules
+      client.get_rules
+
+      expect(WebMock).to have_requested(:get, "#{api_url}/v1/flag-json")
+        .with(headers: { "X-ZEN-Client-Agent" => agent })
+    end
+
+    # Inside the Zenmanage module the bare constant `Rails` is Zenmanage::Rails.
+    it "doesn't mistake its own Zenmanage::Rails module for Rails" do
+      expect(defined?(Zenmanage::Rails)).to eq("constant")
+      expect(client.send(:base_headers)["X-ZEN-CLIENT-AGENT"]).to eq(agent)
+    end
+
+    it "sends the Rails client agent when Rails is loaded" do
+      stub_const("Rails::Railtie", Class.new)
+
+      expect(client.send(:base_headers)["X-ZEN-CLIENT-AGENT"]).to eq("zenmanage-rails/#{Zenmanage::VERSION}")
+    end
+
+    it "sends overrides for both the agent and the version" do
+      custom = described_class.new(environment_token: token, client_agent: "my-wrapper", sdk_version: "9.9.9")
+
+      expect(custom.send(:base_headers)["X-ZEN-CLIENT-AGENT"]).to eq("my-wrapper/9.9.9")
+    end
+
+    it "tells the CDN which SDK is asking without sending it the API key" do
+      stub_rules
+      client.get_rules
+
+      expect(WebMock).to(have_requested(:get, "#{cdn_url}#{cdn_path}").with do |request|
+        request.headers["X-Zen-Client-Agent"] == agent && !request.headers.key?("X-Zen-Api-Key")
+      end)
+    end
+  end
+
+  describe "a CDN URL that isn't HTTPS" do
+    it "is refused" do
+      stub_request(:get, "#{api_url}/v1/flag-json")
+        .to_return(status: 200, body: { "data" => { "cdn" => "http://cdn.example.com", "path" => cdn_path } }.to_json)
+
+      expect { client.get_rules }.to raise_error(Zenmanage::InvalidRulesError, /HTTPS/)
+    end
+  end
+
+  describe "usage report results" do
+    let(:logger) { instance_double(Logger, debug: nil, info: nil, warn: nil, error: nil) }
+
+    subject(:client) { described_class.new(environment_token: token, api_endpoint: api_url, logger: logger) }
+
+    it "returns the API's response from the reporting thread" do
+      stub_request(:post, "#{api_url}/v1/flags/my-flag/usage").to_return(status: 200)
+
+      expect(client.report_usage("my-flag").value.code).to eq("200")
+    end
+
+    it "warns about a rejected report and doesn't resend it" do
+      usage = stub_request(:post, "#{api_url}/v1/flags/my-flag/usage").to_return(status: 403)
+
+      expect(client.report_usage("my-flag").value.code).to eq("403")
+      expect(logger).to have_received(:warn).with(/rejected: HTTP 403/)
+      expect(usage).to have_been_requested.once
+    end
+
+    it "escapes non-ASCII text in headers" do
+      usage = stub_request(:post, "#{api_url}/v1/flags/my-flag/usage").to_return(status: 200)
+
+      client.report_usage("my-flag", Zenmanage::Context.single("user", "u-1", name: "José 🎉"), "né").join
+
+      expect(usage.with do |request|
+        request.headers.values_at("X-Zen-Context", "X-Zen-Default-Value").all?(&:ascii_only?) &&
+          JSON.parse(request.headers["X-Zen-Context"])["name"] == "José 🎉"
+      end).to have_been_requested
+    end
+  end
 end

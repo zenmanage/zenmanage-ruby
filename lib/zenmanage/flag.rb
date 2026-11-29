@@ -45,84 +45,65 @@ module Zenmanage
       @rollout = rollout
     end
 
-    # Returns `true` when the flag's value is truthy.
-    #
-    # For boolean flags, returns the boolean value.
-    # For string flags, returns true if non-empty.
-    # For number flags, returns true if non-zero.
+    # Whether a boolean flag is on. Always `false` for string, number and json flags.
     #
     # @return [Boolean]
     def enabled?
-      as_bool
+      @type == "boolean" && as_bool
     end
 
-    # Coerce the flag value to a boolean.
+    # The flag value as a boolean.
+    #
+    # A boolean flag returns its value. Every other type returns `true`, whatever its
+    # value is (the cross-SDK coercion contract); use {#enabled?} to ask whether a
+    # boolean flag is on.
     #
     # @return [Boolean]
     def as_bool
       raw = @target.value.value
       return truthy?(raw) unless raw.is_a?(Hash)
+      return !!raw["boolean"] if raw.key?("boolean")
+      return true if wrapped?(raw)
 
-      bool = raw["boolean"]
-      return !!bool unless bool.nil?
-
-      # Empty strings are false, non-empty are true
-      return !raw["string"].to_s.empty? if raw.key?("string")
-
-      # Zero is false, any other number is true
-      return !to_number(raw["number"]).zero? if raw.key?("number")
-
-      # A json value is always true, regardless of its contents
-      return true if raw.key?("json")
-
-      # Fallback: judge the first value on the same terms
       truthy?(raw.values.first)
     end
 
-    # Coerce the flag value to a String.
+    # The value of a string flag. Empty for boolean, number and json flags.
     #
     # @return [String]
     def as_string
       raw = @target.value.value
-      if raw.is_a?(Hash)
-        val = raw["string"] || raw["boolean"]&.to_s || raw["number"]&.to_s
-        return val.to_s unless val.nil?
-        return "" if raw.key?("json")
+      return raw.to_s unless raw.is_a?(Hash)
+      return raw["string"].to_s if raw.key?("string")
+      return "" if wrapped?(raw)
 
-        return raw.values.first.to_s
-      end
-      raw.to_s
+      raw.values.first.to_s
     end
 
-    # Coerce the flag value to a Numeric (Integer or Float).
+    # The value of a number flag. `0` for boolean, string and json flags.
     #
     # @return [Numeric]
     def as_number
       raw = @target.value.value
       return to_number(raw) unless raw.is_a?(Hash)
-
-      num = raw["number"]
-      return num.is_a?(Numeric) ? num : num.to_s.to_r.to_f unless num.nil?
-
-      str = raw["string"]
-      return str.to_s.to_f unless str.nil?
-      return raw["boolean"] ? 1 : 0 unless raw["boolean"].nil?
-      return 0 if raw.key?("json")
+      return to_number(raw["number"]) if raw.key?("number")
+      return 0 if wrapped?(raw)
 
       to_number(raw.values.first)
     end
 
-    # Coerce the flag value to the decoded JSON value.
+    # The decoded value of a json flag: a Hash for a JSON object, an Array for a JSON
+    # array. An empty Hash for boolean, string and number flags, and for a json value
+    # that is a bare scalar.
     #
-    # Only recognizes the `"json"` value wrapper: returns the decoded value
-    # (a Hash for a JSON object, an Array for a JSON array) for a json flag,
-    # and an empty Hash for every other flag type. Also returns an empty
-    # Hash if the decoded json value isn't itself a Hash or Array (a bare
-    # JSON scalar) -- the same safe-zero-value behavior as calling this on
-    # a non-json flag.
+    # Rails' JSON encoder also calls `as_json`, so `render json: flag` renders this
+    # value. To send a whole flag, render {#to_h}. Serializers that pass an options
+    # argument get {#to_h}.
     #
     # @return [Hash, Array]
-    def as_json
+    def as_json(*serializer_options)
+      return to_h unless serializer_options.empty?
+
       raw = @target.value.value
       return {} unless raw.is_a?(Hash)
 
@@ -192,8 +173,15 @@ module Zenmanage
 
     private
 
-    # Truthiness used by {#as_bool}: empty strings and zero are false, anything
-    # else follows plain Ruby truthiness.
+    # Whether a value Hash is one of the wrappers this release knows.
+    #
+    # @return [Boolean]
+    def wrapped?(raw)
+      KNOWN_TYPES.any? { |type| raw.key?(type) }
+    end
+
+    # Truthiness for a value with no recognised wrapper: empty strings and zero are
+    # false, anything else follows plain Ruby truthiness.
     #
     # @return [Boolean]
     def truthy?(val)

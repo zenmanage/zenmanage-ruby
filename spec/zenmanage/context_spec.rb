@@ -129,4 +129,11 @@ RSpec.describe Zenmanage::Context do
       expect(h["attributes"]).to be_an(Array)
     end
   end
+
+  describe "serialization by Rails" do
+    it "returns to_h when as_json is called with options" do
+      object = Zenmanage::Context.single("user", "u-1")
+      expect(object.as_json({})).to eq(object.to_h)
+    end
+  end
 end
