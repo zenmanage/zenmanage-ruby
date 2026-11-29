@@ -25,11 +25,19 @@ module Zenmanage
     # @param selector_subtype [String, nil] attribute name for attribute selectors
     # @param comparer [String] operator (e.g., `"equal"`, `"contains"`)
     # @param values [Array<ConditionValue>]
-    def initialize(selector:, comparer:, selector_subtype: nil, values: [])
+    # @param readable_values [Boolean] false when the payload's values were missing or
+    #   held something that names nobody
+    def initialize(selector:, comparer:, selector_subtype: nil, values: [], readable_values: true)
       @selector         = selector
       @selector_subtype = selector_subtype
       @comparer         = comparer
       @values           = Array(values)
+      @readable_values  = readable_values
+    end
+
+    # @return [Boolean]
+    def readable_values?
+      @readable_values
     end
 
     def self.from_hash(data)
@@ -42,8 +50,21 @@ module Zenmanage
         selector_subtype: (data["selectorSubtype"] || HashAccess.value(data, :selector_subtype))&.to_s,
         comparer: HashAccess.string(data, :comparer, ""),
         values: values,
+        readable_values: readable?(HashAccess.value(data, :values)),
       )
     end
+
+    # Whether every entry of a payload's values names something: a string, or a hash
+    # with a string identifier.
+    def self.readable?(raw)
+      return false if raw.nil?
+
+      entries = raw.is_a?(Array) ? raw : [raw]
+      entries.all? do |entry|
+        entry.is_a?(String) || (entry.is_a?(Hash) && HashAccess.value(entry, :identifier).is_a?(String))
+      end
+    end
+    private_class_method :readable?
 
     def to_h
       {

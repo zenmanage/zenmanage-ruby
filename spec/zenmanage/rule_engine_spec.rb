@@ -409,6 +409,33 @@ RSpec.describe Zenmanage::RuleEngine do
       expect(match?(selector: "context", comparer: "equal", values: %w[user-9 user-1], context: user)).to be(false)
     end
 
+    # Only `[]` is an empty segment. The same rule in every Zenmanage SDK.
+    {
+      "missing" => {},
+      "null" => { "values" => nil },
+      "a number" => { "values" => 7 },
+      "a number entry" => { "values" => [7] },
+      "an entry without an identifier" => { "values" => [{ "id" => "a" }] },
+      "partly unreadable" => { "values" => [{ "identifier" => "someone-else", "type" => "user" }, nil] },
+    }.each do |description, values|
+      %w[equal in notequal notin].each do |comparer|
+        it "matches nothing for '#{comparer}' when the segment's member list is #{description}" do
+          rule = rule_hash(position: 1, selector: "segment", comparer: comparer, values: [])
+          rule["criteria"][0].delete("values")
+          rule["criteria"][0].merge!(values)
+
+          expect(engine.evaluate(flag_with_rules([rule]), user)).to be_nil
+        end
+      end
+    end
+
+    it "reads a bare string as a one-member segment" do
+      rule = rule_hash(position: 1, selector: "segment", comparer: "in", values: [])
+      rule["criteria"][0]["values"] = "user-1"
+
+      expect(engine.evaluate(flag_with_rules([rule]), user)).not_to be_nil
+    end
+
     it "puts everyone outside an empty segment" do
       expect(match?(selector: "segment", comparer: "notin", values: [], context: user)).to be(true)
       expect(match?(selector: "segment", comparer: "in", values: [], context: user)).to be(false)

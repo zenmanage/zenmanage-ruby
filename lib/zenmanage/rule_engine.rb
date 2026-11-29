@@ -65,12 +65,18 @@ module Zenmanage
 
     def identifier_matches?(condition, context, operator, negated)
       # `isnull` and `notnull` only mean something for an attribute.
-      return false if operator == :null || context.identifier.to_s.empty?
+      return false if operator == :null || context.identifier.to_s.empty? || unreadable_segment?(condition)
       # An empty segment has no members, so everyone is outside it. An empty context
       # rule names nobody to compare with.
       return negated && condition.selector == "segment" if condition.values.empty?
 
       listed?(candidates(condition, operator), context, operator) != negated
+    end
+
+    # A missing or unreadable member list isn't an empty segment: nothing matches it,
+    # negated or not.
+    def unreadable_segment?(condition)
+      condition.selector == "segment" && !condition.readable_values?
     end
 
     # A segment is a membership list, so every member counts under `equal` too.
