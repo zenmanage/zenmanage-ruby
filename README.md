@@ -29,6 +29,14 @@ Then run `bundle install`, or install it directly with `gem install zenmanage`.
 
 Requirements: Ruby 3.2 or later.
 
+## Documentation
+
+- [Ruby quickstart](https://zenmanage.com/developers/quickstarts/ruby/): install, Rails controllers, views, and jobs,
+  plain Ruby and Rack, context targeting, and the webhook endpoint, step by step
+- [SDKs and integrations](https://zenmanage.com/developers/sdks/): every Zenmanage SDK and its install command
+- [Zenmanage documentation](https://zenmanage.com/developers/): API reference, targeting guides, and the rest of the
+  developer docs
+
 ## Key compatibility
 
 This is a server-side SDK. It takes your environment's **server key** (it starts with `srv_`). Client keys (`cli_`) and
@@ -285,6 +293,11 @@ To handle the request yourself, `Zenmanage::Webhook.verify_signature(body, signa
 
 `single` tells Zenmanage a flag was used, with the context and the default you passed, so you can see which flags are
 live and which are dead code. Reports are sent in the background and never raise.
+
+A report that's still being sent when the process ends is lost, and `single` doesn't hand its report back for you to
+wait on. A short script can send one more, with the same context, and wait for that one:
+`client.flags.report_usage("new-checkout", context)&.join`. The first report can still be lost, and if both arrive
+the flag counts as used twice.
 
 Turn it off with `with_usage_reporting(false)` (or `config.enable_usage_reporting = false`). To report usage yourself,
 for example after reading a flag from `all`:
