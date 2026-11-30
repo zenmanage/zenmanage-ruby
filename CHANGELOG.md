@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Documentation
+
+- The README links to the Ruby quickstart on zenmanage.com, and says that a short script can exit before its usage
+  report is sent, with a way to send one it can wait for.
+
 ## [1.0.0] - 2026-11-29
 
 First release of the official Zenmanage SDK for Ruby.
