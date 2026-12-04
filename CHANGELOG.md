@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-04
+
+### Changed
+
+- Development dependency updates: `simplecov` 0.22 to 1.2, `rubocop` 1.93.0 and `webmock` 3.42.0. No changes to the public API or runtime behavior.
+
 ### Documentation
 
 - The README links to the Ruby quickstart on zenmanage.com, and says that a short script can exit before its usage
