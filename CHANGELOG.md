@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- The specs use `SimpleCov.skip` in place of the deprecated `SimpleCov.add_filter`. Tests only, with no change to the gem.
+
 ## [1.1.0] - 2026-12-04
 
 ### Changed
