@@ -268,6 +268,80 @@ RSpec.describe Zenmanage::ApiClient do
     end
   end
 
+  describe "an API that accepts a connection and never answers" do
+    require "socket"
+
+    let(:server)      { TCPServer.new("127.0.0.1", 0) }
+    let(:connections) { [] }
+    let(:accepter) do
+      Thread.new do
+        loop { connections << server.accept }
+      rescue IOError
+        nil
+      end
+    end
+
+    subject(:client) do
+      described_class.new(environment_token: token, api_endpoint: "http://127.0.0.1:#{server.addr[1]}")
+    end
+
+    before do
+      WebMock.allow_net_connect!
+      stub_const("Zenmanage::ApiClient::HTTP_TIMEOUT", 0.2)
+      stub_const("Zenmanage::ApiClient::RETRY_DELAY_SECONDS", 0)
+      accepter
+    end
+
+    after do
+      accepter.kill
+      connections.each(&:close)
+      server.close
+      WebMock.disable_net_connect!
+    end
+
+    it "sends one request for each attempt, so the caller waits 3 timeouts and not 6" do
+      expect { client.get_rules }.to raise_error(Zenmanage::FetchRulesError, /after 3 attempts/)
+
+      expect(connections.length).to eq(Zenmanage::ApiClient::MAX_RETRIES)
+    end
+  end
+
+  describe "the HTTP connections" do
+    def connection_for(path)
+      http = nil
+      allow(Net::HTTP).to receive(:new).and_wrap_original do |original, *args|
+        http = original.call(*args)
+      end
+      yield
+      expect(http).not_to be_nil, "no connection was opened for #{path}"
+      http
+    end
+
+    it "never resends a request on its own, so retries are only the SDK's" do
+      stub_request(:get, "#{api_url}/v1/flag-json").to_return(status: 500)
+
+      http = connection_for("/v1/flag-json") { expect { client.get_rules }.to raise_error(Zenmanage::FetchRulesError) }
+
+      expect(http.max_retries).to eq(0)
+    end
+
+    it "gives a rules request 10 seconds" do
+      stub_request(:get, "#{api_url}/v1/flag-json").to_return(status: 500)
+
+      http = connection_for("/v1/flag-json") { expect { client.get_rules }.to raise_error(Zenmanage::FetchRulesError) }
+
+      expect([http.open_timeout, http.read_timeout]).to eq([10, 10])
+    end
+
+    it "gives a usage report 5 seconds" do
+      stub_request(:post, "#{api_url}/v1/flags/new-ui/usage").to_return(status: 200)
+
+      http = connection_for("usage") { client.report_usage("new-ui").join }
+
+      expect([http.open_timeout, http.read_timeout, http.max_retries]).to eq([5, 5, 0])
+    end
+  end
+
   describe "usage report results" do
     let(:logger) { instance_double(Logger, debug: nil, info: nil, warn: nil, error: nil) }
 

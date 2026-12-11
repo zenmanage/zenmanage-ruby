@@ -7,7 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A stalled API no longer holds the first evaluation for 60 seconds. `Net::HTTP` resent each timed-out request on its
+  own, so every attempt took 20 seconds and sent 2 requests. The SDK now sends 1 request for each of its 3 attempts,
+  so `single()` returns the default after about 30 seconds.
+
 ### Changed
+
+- A usage report waits 5 seconds for the API instead of 10. It never delayed the caller.
 
 - The specs use `SimpleCov.skip` in place of the deprecated `SimpleCov.add_filter`. Tests only, with no change to the gem.
 
