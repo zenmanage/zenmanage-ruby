@@ -1,5 +1,7 @@
 # frozen_string_literal: true
 
+require "benchmark"
+
 RSpec.describe Zenmanage::ApiClient do
   let(:token)   { "srv_test_token" }
   let(:api_url) { "https://api.zenmanage.com" }
@@ -130,6 +132,23 @@ RSpec.describe Zenmanage::ApiClient do
       client.report_usage("my-flag").join
 
       expect(usage_stub).to have_been_requested
+    end
+
+    it "returns to the caller without waiting for the API to answer" do
+      release = Queue.new
+      stub_request(:post, "#{api_url}/v1/flags/slow-flag/usage").to_return do
+        release.pop
+        { status: 200, body: "" }
+      end
+
+      thread = nil
+      elapsed = Benchmark.realtime { thread = client.report_usage("slow-flag") }
+
+      expect(elapsed).to be < 1
+      expect(thread).to be_alive
+    ensure
+      release << :go
+      thread&.join
     end
 
     it "does not raise when usage request fails" do
