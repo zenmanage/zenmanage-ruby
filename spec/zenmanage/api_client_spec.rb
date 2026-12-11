@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require "benchmark"
-
 RSpec.describe Zenmanage::ApiClient do
   let(:token)   { "srv_test_token" }
   let(:api_url) { "https://api.zenmanage.com" }
@@ -141,8 +139,9 @@ RSpec.describe Zenmanage::ApiClient do
         { status: 200, body: "" }
       end
 
-      thread = nil
-      elapsed = Benchmark.realtime { thread = client.report_usage("slow-flag") }
+      started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
+      thread = client.report_usage("slow-flag")
+      elapsed = Process.clock_gettime(Process::CLOCK_MONOTONIC) - started
 
       expect(elapsed).to be < 1
       expect(thread).to be_alive
