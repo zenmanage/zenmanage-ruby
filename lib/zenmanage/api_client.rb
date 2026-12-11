@@ -25,6 +25,7 @@ module Zenmanage
     RUBY_CLIENT_AGENT    = "zenmanage-ruby"
     RAILS_CLIENT_AGENT   = "zenmanage-rails"
     HTTP_TIMEOUT         = 10
+    USAGE_HTTP_TIMEOUT   = 5
 
     # Errors that indicate a transient network/connection failure and are
     # worth retrying. Deliberately narrower than `StandardError` so that an
@@ -180,7 +181,7 @@ module Zenmanage
       uri  = URI.parse("#{@api_endpoint}/v1/flags/#{URI.encode_www_form_component(flag_key)}/usage")
       req  = Net::HTTP::Post.new(uri)
       headers.each { |k, v| req[k] = v }
-      build_http(uri).request(req)
+      build_http(uri, timeout: USAGE_HTTP_TIMEOUT).request(req)
     end
 
     # Fetch the CDN URL from the API metadata endpoint.
@@ -214,11 +215,15 @@ module Zenmanage
       response.body
     end
 
-    def build_http(uri)
+    # `Net::HTTP` resends a GET that timed out once by itself, which doubles the
+    # wait for each attempt. Turning that off leaves `get_rules` as the only
+    # place that retries, so a stalled API costs `timeout` seconds per attempt.
+    def build_http(uri, timeout: HTTP_TIMEOUT)
       http = Net::HTTP.new(uri.host, uri.port)
       http.use_ssl = uri.scheme == "https"
-      http.open_timeout = HTTP_TIMEOUT
-      http.read_timeout = HTTP_TIMEOUT
+      http.open_timeout = timeout
+      http.read_timeout = timeout
+      http.max_retries = 0
       http
     end
 
