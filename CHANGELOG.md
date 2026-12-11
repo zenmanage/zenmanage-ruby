@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-11
+
 ### Fixed
 
 - A stalled API no longer holds the first evaluation for 60 seconds. `Net::HTTP` resent each timed-out request on its
@@ -18,6 +20,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A usage report waits 5 seconds for the API instead of 10. It never delayed the caller.
 
 - The specs use `SimpleCov.skip` in place of the deprecated `SimpleCov.add_filter`. Tests only, with no change to the gem.
+
+- Development dependency updates: `webmock` 3 to 4, `rubocop-rspec` 3.10.2 to 3.11.0 and `yard` 0.9.45 to 0.9.46, and the `ruby/setup-ruby` GitHub Action. No changes to the public API or runtime behavior.
 
 ## [1.1.0] - 2026-12-04
 
