@@ -40,6 +40,15 @@ RSpec.describe Zenmanage::FlagManager do
       )
   end
 
+  describe "when the API rejects the rules request" do
+    it "serves the default after one request" do
+      stub_request(:get, "#{api_url}/v1/flag-json").to_return(status: 401)
+
+      expect(manager.single("dark-mode", true).as_bool).to be(true)
+      expect(a_request(:get, "#{api_url}/v1/flag-json")).to have_been_made.once
+    end
+  end
+
   describe "#all" do
     it "returns all flags" do
       stub_api_with([
