@@ -47,6 +47,14 @@ RSpec.describe Zenmanage::FlagManager do
       expect(manager.single("dark-mode", true).as_bool).to be(true)
       expect(a_request(:get, "#{api_url}/v1/flag-json")).to have_been_made.once
     end
+
+    it "serves the default when the CDN rejects the rules file" do
+      stub_api_with([])
+      stub_request(:get, "#{cdn_url}#{cdn_path}").to_return(status: 403)
+
+      expect(manager.single("dark-mode", true).as_bool).to be(true)
+      expect(a_request(:get, "#{cdn_url}#{cdn_path}")).to have_been_made.once
+    end
   end
 
   describe "#all" do

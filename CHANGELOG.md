@@ -9,8 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- A rules request that answers 401, 403 or 404 is no longer retried. The SDK made 3 requests; it now makes 1, then
-  uses your defaults. 429, 5xx and network errors still get 3 attempts.
+- A rules load that the API or the CDN answers with 401, 403 or 404 is no longer retried. The SDK made 3 attempts; it
+  now makes 1, then keeps the rules it already loaded, or uses your defaults if it has none. 429, 5xx and network
+  errors still get 3 attempts.
 
 ## [1.2.0] - 2026-12-11
 
