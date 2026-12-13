@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-13
+
 ### Fixed
 
 - A rules load that the API or the CDN answers with 401, 403 or 404 is no longer retried. The SDK made 3 attempts; it
