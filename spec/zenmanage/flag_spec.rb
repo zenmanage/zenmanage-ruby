@@ -202,6 +202,57 @@ RSpec.describe Zenmanage::Flag do
     end
   end
 
+  describe ".from_hash with an entry it can't read" do
+    let(:data) { flag_hash(type: "string", value_key: "string", value: "variant-a") }
+    let(:rollout) { { "target" => data["target"], "percentage" => 50, "salt" => "s" } }
+
+    def expect_unreadable(payload, message)
+      expect { described_class.from_hash(payload) }.to raise_error(ArgumentError, message)
+    end
+
+    it "rejects a flag with no type" do
+      expect_unreadable(data.except("type"), /Unsupported flag type nil for flag test-flag/)
+    end
+
+    it "rejects a flag with no target" do
+      expect_unreadable(data.except("target"), "No value for flag test-flag")
+    end
+
+    it "rejects the empty target the API sends for a flag with no published value" do
+      expect_unreadable(data.merge("target" => []), "No value for flag test-flag")
+    end
+
+    it "rejects a target with no value" do
+      expect_unreadable(data.merge("target" => { "version" => "1" }), "No value for flag test-flag")
+      expect_unreadable(data.merge("target" => { "value" => { "version" => "1" } }), "No value for flag test-flag")
+    end
+
+    it "rejects a wrapper that is empty or holds only nil" do
+      [{}, { "boolean" => nil }, { "string" => nil, "number" => nil }].each do |wrapper|
+        expect_unreadable(data.merge("target" => { "value" => { "value" => wrapper } }), "No value for flag test-flag")
+      end
+    end
+
+    it "rejects a rollout whose target has no value" do
+      expect_unreadable(data.merge("rollout" => rollout.except("target")), "No value for flag test-flag")
+      expect_unreadable(data.merge("rollout" => rollout.merge("target" => [])), "No value for flag test-flag")
+    end
+
+    it "keeps a value that is false, zero or empty" do
+      { "boolean" => false, "number" => 0, "string" => "" }.each do |type, value|
+        flag = described_class.from_hash(flag_hash(type: type, value_key: type, value: value))
+        expect(flag.value).to eq(value)
+      end
+      unwrapped = data.merge("target" => { "value" => { "value" => false } })
+      expect(described_class.from_hash(unwrapped).as_bool).to be(false)
+    end
+
+    it "reads a payload with symbol keys" do
+      payload = { type: "string", key: "symbols", target: { value: { value: { "string" => "yes" } } } }
+      expect(described_class.from_hash(payload).as_string).to eq("yes")
+    end
+  end
+
   describe "#to_s" do
     it "returns the flag key" do
       flag = described_class.from_hash(flag_hash(type: "boolean", value_key: "boolean", value: true))

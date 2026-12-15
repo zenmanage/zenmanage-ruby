@@ -57,6 +57,42 @@ RSpec.describe Zenmanage::FlagManager do
     end
   end
 
+  describe "with a flag entry it can't read" do
+    let(:readable) { build_boolean_flag(key: "readable") }
+
+    {
+      "no target" => ->(flag) { flag.except("target") },
+      "an empty target" => ->(flag) { flag.merge("target" => []) },
+      "no type" => ->(flag) { flag.except("type") },
+    }.each do |fault, change|
+      context "with #{fault}" do
+        before { stub_api_with([change.call(build_string_flag(key: "broken")), readable]) }
+
+        it "serves the default from single" do
+          flag = manager.single("broken", "unset")
+
+          expect(flag.type).to eq("string")
+          expect(flag.as_string).to eq("unset")
+        end
+
+        it "raises from single when there is no default" do
+          expect { manager.single("broken") }.to raise_error(Zenmanage::EvaluationError, /Flag not found: broken/)
+        end
+
+        it "leaves it out of all and keeps the other flags" do
+          expect(manager.all.map(&:key)).to eq(["readable"])
+        end
+
+        it "lists the collection's default in all" do
+          defaults = Zenmanage::DefaultsCollection.from_hash("broken" => "unset")
+          broken = manager.with_defaults(defaults).all.find { |flag| flag.key == "broken" }
+
+          expect(broken.as_string).to eq("unset")
+        end
+      end
+    end
+  end
+
   describe "#all" do
     it "returns all flags" do
       stub_api_with([
@@ -336,6 +372,27 @@ RSpec.describe Zenmanage::FlagManager do
           "status" => "active",
         },
       )
+    end
+
+    def rollout_at(percentage)
+      rollout_flag_data.merge("rollout" => rollout_flag_data["rollout"].merge("percentage" => percentage))
+    end
+
+    it "includes everyone with an identifier when the percentage is above 100" do
+      stub_api_with([rollout_at(150)])
+      inside = manager.with_context(Zenmanage::Context.single("user", "user-2"))
+
+      expect(inside.single("rollout-flag", false).as_bool).to be(true)
+      expect(inside.all.first.as_bool).to be(true)
+      expect(manager.single("rollout-flag", true).as_bool).to be(false)
+    end
+
+    it "includes nobody when the percentage is below 0" do
+      stub_api_with([rollout_at(-50)])
+      outside = manager.with_context(Zenmanage::Context.single("user", "user-0"))
+
+      expect(outside.single("rollout-flag", true).as_bool).to be(false)
+      expect(outside.all.first.as_bool).to be(false)
     end
 
     it "uses the rollout target for a context in the bucket" do
