@@ -14,6 +14,18 @@ module Zenmanage
       @value        = value
     end
 
+    # Whether a target payload has a value to serve. The API sends `[]` as the target
+    # of a flag with no published value.
+    #
+    # @return [Boolean]
+    def self.value?(data)
+      wrapper = data.is_a?(Hash) && HashAccess.value(data, :value)
+      return false unless wrapper.is_a?(Hash)
+
+      # `false` is a value, so this can't go through HashAccess.
+      !wrapper.fetch("value") { wrapper[:value] }.nil?
+    end
+
     def self.from_hash(data)
       new(
         version: HashAccess.string(data, :version, ""),

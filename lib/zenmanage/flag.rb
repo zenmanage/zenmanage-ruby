@@ -136,15 +136,11 @@ module Zenmanage
 
     # @param data [Hash]
     # @return [Flag]
-    # @raise [ArgumentError] if `type` is not one of {KNOWN_TYPES} — e.g. a
-    #   flag type served by a newer API than this SDK release supports.
+    # @raise [ArgumentError] if `type` is missing or not one of {KNOWN_TYPES} (e.g. a
+    #   flag type served by a newer API than this SDK release supports), or if the flag
+    #   or its rollout has no value to serve.
     def self.from_hash(data)
-      rollout_data = HashAccess.value(data, :rollout)
-      type = HashAccess.string(data, :type, "boolean")
-
-      unless KNOWN_TYPES.include?(type)
-        raise ArgumentError, "Unsupported flag type #{type.inspect} for flag #{HashAccess.string(data, :key, "")}"
-      end
+      type, rollout_data = readable_parts(data)
 
       new(
         version: HashAccess.string(data, :version, ""),
@@ -156,6 +152,24 @@ module Zenmanage
         rollout: rollout_data.is_a?(Hash) ? Rollout.from_hash(rollout_data) : nil,
       )
     end
+
+    # The type and rollout of a payload, once it's known that the flag can be read.
+    #
+    # @return [Array(String, Object)]
+    # @raise [ArgumentError] if it can't
+    def self.readable_parts(data)
+      type = HashAccess.string(data, :type)
+      key = HashAccess.string(data, :key, "")
+      raise ArgumentError, "Unsupported flag type #{type.inspect} for flag #{key}" unless KNOWN_TYPES.include?(type)
+
+      rollout_data = HashAccess.value(data, :rollout)
+      sources = rollout_data.is_a?(Hash) ? [data, rollout_data] : [data]
+      readable = sources.all? { |source| Target.value?(HashAccess.value(source, :target)) }
+      raise ArgumentError, "No value for flag #{key}" unless readable
+
+      [type, rollout_data]
+    end
+    private_class_method :readable_parts
 
     # @return [Hash]
     def to_h

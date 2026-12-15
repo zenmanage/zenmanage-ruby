@@ -25,6 +25,19 @@ RSpec.describe Zenmanage::RolloutBucket do
       end
     end
 
+    it "treats a percentage above 100 as 100" do
+      %w[user-0 user-2 user-99].each do |id|
+        expect(described_class.in_bucket?("test-salt", id, 150)).to be(true)
+      end
+      expect(described_class.in_bucket?("test-salt", nil, 150)).to be(false)
+    end
+
+    it "treats a percentage below 0 as 0" do
+      %w[user-0 user-2 user-99].each do |id|
+        expect(described_class.in_bucket?("test-salt", id, -50)).to be(false)
+      end
+    end
+
     it "returns false for nil identifier" do
       expect(described_class.in_bucket?("salt", nil, 50)).to be(false)
     end

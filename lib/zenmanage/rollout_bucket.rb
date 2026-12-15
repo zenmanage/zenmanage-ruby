@@ -23,11 +23,10 @@ module Zenmanage
     # @param salt [String] random string unique to the rollout, used as hash seed
     # @param identifier [String, nil] context identifier (e.g., user ID).
     #   Returns `false` when `nil` or empty.
-    # @param percentage [Integer] rollout percentage (0–100)
+    # @param percentage [Integer] rollout percentage. Below 0 counts as 0 and above 100
+    #   as 100: buckets run from 0 to 99, so neither needs a special case.
     # @return [Boolean]
-    # @raise [ArgumentError] if percentage is outside 0–100
     def self.in_bucket?(salt, identifier, percentage)
-      raise ArgumentError, "Percentage must be between 0 and 100" unless (0..100).cover?(percentage)
       return false if identifier.nil? || identifier.to_s.empty?
 
       input  = "#{salt}:#{identifier}"
