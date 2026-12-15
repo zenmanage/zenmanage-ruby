@@ -7,11 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-14
+
 ### Fixed
 
-- A flag with no `type` or no `target` in the rules is now treated as missing: `single()` serves your default, `all`
-  leaves it out, and every other flag still evaluates. A flag with no `target` was served as an empty value, and one
-  with no `type` as a boolean. The same applies to a flag whose rollout has no value.
+- A flag with no `type`, no `target` or an empty value in the rules is now treated as missing: `single()` serves your
+  default, `all` leaves it out, and every other flag still evaluates. A flag with no `target` was served as an empty
+  value, and one with no `type` as a boolean. The same applies to a flag whose rollout has no value.
 - A rollout percentage outside 0 to 100 no longer makes `single()` and `all` raise `ArgumentError`. Below 0 includes
   nobody, and above 100 includes everyone with an identifier.
 
