@@ -227,6 +227,12 @@ RSpec.describe Zenmanage::Flag do
       expect_unreadable(data.merge("target" => { "value" => { "version" => "1" } }), "No value for flag test-flag")
     end
 
+    it "rejects a wrapper that is empty or holds only nil" do
+      [{}, { "boolean" => nil }, { "string" => nil, "number" => nil }].each do |wrapper|
+        expect_unreadable(data.merge("target" => { "value" => { "value" => wrapper } }), "No value for flag test-flag")
+      end
+    end
+
     it "rejects a rollout whose target has no value" do
       expect_unreadable(data.merge("rollout" => rollout.except("target")), "No value for flag test-flag")
       expect_unreadable(data.merge("rollout" => rollout.merge("target" => [])), "No value for flag test-flag")
