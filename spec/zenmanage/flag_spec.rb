@@ -193,12 +193,136 @@ RSpec.describe Zenmanage::Flag do
     end
   end
 
+  describe "#readable_value?" do
+    def flag_with_value(type, raw)
+      target = Zenmanage::Target.new(value: Zenmanage::RuleValue.new("1", raw))
+      described_class.new(version: "1", type: type, key: "k", name: "K", target: target)
+    end
+
+    {
+      "boolean" => [{ "boolean" => true }, { "boolean" => false }],
+      "string" => [{ "string" => "x" }, { "string" => "" }],
+      "number" => [{ "number" => 1 }, { "number" => 0 }, { "number" => 1.5 }],
+      "json" => [{ "json" => { "a" => 1 } }, { "json" => [] }, { "json" => {} }],
+    }.each do |type, values|
+      values.each do |raw|
+        it "is true for a #{type} flag whose value is #{raw.inspect}" do
+          expect(flag_with_value(type, raw).readable_value?).to be(true)
+        end
+      end
+    end
+
+    [
+      ["string", { "duration" => "PT5S" }],
+      ["boolean", { "duration" => "PT5S" }],
+      ["number", { "duration" => "PT5S" }],
+      ["json", { "duration" => "PT5S" }],
+      ["string", { "number" => 1 }],
+      ["string", { "string" => 7 }],
+      ["boolean", { "boolean" => "true" }],
+      ["number", { "number" => "1" }],
+      ["json", { "string" => "x" }],
+      ["string", {}],
+      ["json", { "json" => nil }],
+      ["json", { "json" => 5 }],
+      ["json", { "json" => "text" }],
+      ["json", { "json" => true }],
+    ].each do |type, raw|
+      it "is false for a #{type} flag whose value is #{raw.inspect}" do
+        expect(flag_with_value(type, raw).readable_value?).to be(false)
+      end
+    end
+
+    it "is true for a value that isn't wrapped at all" do
+      expect(flag_with_value("string", "plain").readable_value?).to be(true)
+    end
+  end
+
   describe "#to_h" do
     it "round-trips via to_h and from_hash" do
       original = described_class.from_hash(flag_hash(type: "boolean", value_key: "boolean", value: false))
       copy     = described_class.from_hash(original.to_h)
       expect(copy.key).to eq(original.key)
       expect(copy.enabled?).to eq(original.enabled?)
+    end
+  end
+
+  describe ".from_hash with an entry it can't read" do
+    let(:data) { flag_hash(type: "string", value_key: "string", value: "variant-a") }
+    let(:rollout) { { "target" => data["target"], "percentage" => 50, "salt" => "s" } }
+
+    def expect_unreadable(payload, message)
+      expect { described_class.from_hash(payload) }.to raise_error(ArgumentError, message)
+    end
+
+    it "rejects a flag with no type" do
+      expect_unreadable(data.except("type"), /Unsupported flag type nil for flag test-flag/)
+    end
+
+    it "rejects a flag with no target" do
+      expect_unreadable(data.except("target"), "No value for flag test-flag")
+    end
+
+    it "rejects the empty target the API sends for a flag with no published value" do
+      expect_unreadable(data.merge("target" => []), "No value for flag test-flag")
+    end
+
+    it "rejects a target with no value" do
+      expect_unreadable(data.merge("target" => { "version" => "1" }), "No value for flag test-flag")
+      expect_unreadable(data.merge("target" => { "value" => { "version" => "1" } }), "No value for flag test-flag")
+    end
+
+    it "rejects a wrapper that is empty or holds only nil" do
+      [{}, { "boolean" => nil }, { "string" => nil, "number" => nil }].each do |wrapper|
+        expect_unreadable(data.merge("target" => { "value" => { "value" => wrapper } }), "No value for flag test-flag")
+      end
+    end
+
+    it "keeps a flag with no value of its own when its rollout has one" do
+      [[], {}, nil, { "version" => "1" }, { "value" => { "value" => {} } }].each do |target|
+        flag = described_class.from_hash(data.merge("target" => target, "rollout" => rollout))
+
+        expect(flag.target).to be_nil
+        expect(flag.rollout.target.value.value).to eq({ "string" => "variant-a" })
+        expect(flag.readable_value?).to be(false)
+      end
+    end
+
+    it "still rejects an empty target when the rollout is not an object" do
+      expect_unreadable(data.merge("target" => [], "rollout" => "active"), "No value for flag test-flag")
+    end
+
+    it "rejects an empty target whose rollout has no value either" do
+      expect_unreadable(data.merge("target" => [], "rollout" => rollout.merge("target" => [])),
+                        "No value for flag test-flag")
+      expect_unreadable(data.merge("target" => [], "rollout" => rollout.except("target")),
+                        "No value for flag test-flag")
+    end
+
+    it "writes a flag with no value of its own back as an empty target" do
+      flag = described_class.from_hash(data.merge("target" => [], "rollout" => rollout))
+
+      expect(flag.to_h["target"]).to eq({})
+      expect(described_class.from_hash(flag.to_h).target).to be_nil
+    end
+
+    it "rejects a rollout whose target has no value" do
+      expect_unreadable(data.merge("rollout" => rollout.except("target")), "No value for flag test-flag")
+      expect_unreadable(data.merge("rollout" => rollout.merge("target" => [])), "No value for flag test-flag")
+    end
+
+    it "keeps a value that is false, zero or empty" do
+      { "boolean" => false, "number" => 0, "string" => "" }.each do |type, value|
+        flag = described_class.from_hash(flag_hash(type: type, value_key: type, value: value))
+        expect(flag.value).to eq(value)
+      end
+      unwrapped = data.merge("target" => { "value" => { "value" => false } })
+      expect(described_class.from_hash(unwrapped).as_bool).to be(false)
+    end
+
+    it "reads a payload with symbol keys" do
+      payload = { type: "string", key: "symbols", target: { value: { value: { "string" => "yes" } } } }
+      expect(described_class.from_hash(payload).as_string).to eq("yes")
     end
   end
 

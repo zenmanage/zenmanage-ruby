@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- A flag whose value the SDK can't read, such as a string flag whose value is `{"duration": "PT5S"}` or a json flag whose value is a bare scalar, is now treated as
+  missing: `single()` serves your default and `all` leaves it out. Before, `single()` served the first value in the
+  wrapper (`"PT5S"`) and `all` listed the flag with an empty one. This covers an unreadable base value, an unreadable
+  value on the rule that matches, and an unreadable rollout value. The value is checked after the rollout and the rules
+  have chosen it, so only a context that is served it is affected. A flag with an unreadable base value still serves a
+  readable value from a matching rule or rollout.
+- A flag with no value of its own and an active rollout is no longer left out of the rules file. That is the state of a
+  flag whose only published value is rolling out, with a `target` of `[]`. A context inside the rollout is now served the
+  rollout value, and `all` lists the flag. A context outside the rollout, or with no identifier, gets your default, and
+  `all` leaves the flag out. A flag with an empty `target` and no readable rollout is still treated as missing. Rules on
+  the flag's own, missing value are not evaluated.
+
+## [1.2.2] - 2026-12-14
+
+### Fixed
+
+- A flag with no `type`, no `target` or an empty value in the rules is now treated as missing: `single()` serves your
+  default, `all` leaves it out, and every other flag still evaluates. A flag with no `target` was served as an empty
+  value, and one with no `type` as a boolean. The same applies to a flag whose rollout has no value.
+- A rollout percentage outside 0 to 100 no longer makes `single()` and `all` raise `ArgumentError`. Below 0 includes
+  nobody, and above 100 includes everyone with an identifier.
+
+## [1.2.1] - 2026-12-13
+
+### Fixed
+
+- A rules load that the API or the CDN answers with 401, 403 or 404 is no longer retried. The SDK made 3 attempts; it
+  now makes 1, then keeps the rules it already loaded, or uses your defaults if it has none. 429, 5xx and network
+  errors still get 3 attempts.
+
 ## [1.2.0] - 2026-12-11
 
 ### Fixed

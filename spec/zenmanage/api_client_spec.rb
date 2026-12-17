@@ -122,6 +122,48 @@ RSpec.describe Zenmanage::ApiClient do
     end
   end
 
+  describe "which failed rules requests #get_rules retries" do
+    let(:metadata_url) { "#{api_url}/v1/flag-json" }
+    let(:rules_url) { "#{cdn_url}#{cdn_path}" }
+    let(:metadata) { { status: 200, body: { "data" => { "cdn" => cdn_url, "path" => cdn_path } }.to_json } }
+
+    before { stub_const("Zenmanage::ApiClient::RETRY_DELAY_SECONDS", 0) }
+
+    [401, 403, 404].each do |status|
+      it "doesn't retry a #{status} from the API" do
+        stub_request(:get, metadata_url).to_return(status: status)
+
+        expect { client.get_rules }.to raise_error(Zenmanage::FetchRulesError, /HTTP #{status}/)
+        expect(a_request(:get, metadata_url)).to have_been_made.once
+      end
+
+      it "doesn't retry a #{status} from the CDN" do
+        stub_request(:get, metadata_url).to_return(metadata)
+        stub_request(:get, rules_url).to_return(status: status)
+
+        expect { client.get_rules }.to raise_error(Zenmanage::FetchRulesError, /HTTP #{status}/)
+        expect(a_request(:get, metadata_url)).to have_been_made.once
+        expect(a_request(:get, rules_url)).to have_been_made.once
+      end
+    end
+
+    [429, 500, 503].each do |status|
+      it "makes 3 attempts when the API answers #{status}" do
+        stub_request(:get, metadata_url).to_return(status: status)
+
+        expect { client.get_rules }.to raise_error(Zenmanage::FetchRulesError, /after 3 attempts: HTTP #{status}/)
+        expect(a_request(:get, metadata_url)).to have_been_made.times(3)
+      end
+    end
+
+    it "stops at a rejection that follows a failure it retried" do
+      stub_request(:get, metadata_url).to_return({ status: 500 }, { status: 401 })
+
+      expect { client.get_rules }.to raise_error(Zenmanage::FetchRulesError, /HTTP 401/)
+      expect(a_request(:get, metadata_url)).to have_been_made.twice
+    end
+  end
+
   describe "#report_usage" do
     it "sends a POST request to the usage endpoint" do
       usage_stub = stub_request(:post, "#{api_url}/v1/flags/my-flag/usage")

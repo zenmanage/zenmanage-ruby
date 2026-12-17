@@ -12,7 +12,8 @@ module Zenmanage
   # 1. Calls `/v1/flag-json` to obtain a CDN URL.
   # 2. Fetches the rules JSON from that CDN URL.
   #
-  # Both steps are retried up to three times with exponential back-off.
+  # Both steps are retried up to three times with exponential back-off, except
+  # when one answers 401, 403 or 404. That load fails at once.
   # Usage reporting fires-and-forgets and never raises on failure.
   #
   # Every request identifies the SDK in `X-ZEN-CLIENT-AGENT` as
@@ -26,6 +27,12 @@ module Zenmanage
     RAILS_CLIENT_AGENT   = "zenmanage-rails"
     HTTP_TIMEOUT         = 10
     USAGE_HTTP_TIMEOUT   = 5
+
+    # A bad key, a suspended account or a missing file: asking again can't change
+    # the answer.
+    REJECTION_CODES = %w[401 403 404].freeze
+    class RejectedRulesError < FetchRulesError; end
+    private_constant :REJECTION_CODES, :RejectedRulesError
 
     # Errors that indicate a transient network/connection failure and are
     # worth retrying. Deliberately narrower than `StandardError` so that an
@@ -70,7 +77,8 @@ module Zenmanage
     # Fetch all flag rules from the API.
     #
     # @return [Hash] parsed rules response (`{ "version" => ..., "flags" => [...] }`)
-    # @raise [FetchRulesError] after all retries are exhausted
+    # @raise [FetchRulesError] after all retries are exhausted, or at once on a
+    #   401, 403 or 404
     # @raise [InvalidRulesError] on malformed responses
     def get_rules
       last_error = nil
@@ -82,16 +90,7 @@ module Zenmanage
           sleep(delay)
         end
 
-        cdn_url = fetch_cdn_url
-        @logger.debug("Fetching rules from CDN: #{cdn_url}")
-
-        body = http_get(cdn_url, headers: cdn_headers)
-        data = JSON.parse(body)
-
-        unless data.is_a?(Hash) && data.key?("version") && data["flags"].is_a?(Array)
-          raise InvalidRulesError, "Invalid rules response format"
-        end
-
+        data = fetch_rules_once
         @logger.info("Successfully fetched rules (#{data["flags"].length} flags)")
         return data
       rescue InvalidRulesError
@@ -99,6 +98,7 @@ module Zenmanage
       rescue StandardError => e
         last_error = e
         @logger.warn("Error fetching rules (attempt #{attempt + 1}): #{e.message}")
+        raise if e.is_a?(RejectedRulesError)
       end
 
       raise FetchRulesError, "Failed to fetch rules after #{MAX_RETRIES} attempts: #{last_error&.message}"
@@ -184,6 +184,20 @@ module Zenmanage
       build_http(uri, timeout: USAGE_HTTP_TIMEOUT).request(req)
     end
 
+    # One attempt at both steps.
+    def fetch_rules_once
+      cdn_url = fetch_cdn_url
+      @logger.debug("Fetching rules from CDN: #{cdn_url}")
+
+      data = JSON.parse(http_get(cdn_url, headers: cdn_headers))
+
+      unless data.is_a?(Hash) && data.key?("version") && data["flags"].is_a?(Array)
+        raise InvalidRulesError, "Invalid rules response format"
+      end
+
+      data
+    end
+
     # Fetch the CDN URL from the API metadata endpoint.
     def fetch_cdn_url
       url  = "#{@api_endpoint}#{RULES_PATH}"
@@ -210,9 +224,10 @@ module Zenmanage
       headers.each { |k, v| req[k] = v }
       response = http.request(req)
 
-      raise FetchRulesError, "HTTP #{response.code} from #{url}" unless response.is_a?(Net::HTTPSuccess)
+      return response.body if response.is_a?(Net::HTTPSuccess)
 
-      response.body
+      error = REJECTION_CODES.include?(response.code) ? RejectedRulesError : FetchRulesError
+      raise error, "HTTP #{response.code} from #{url}"
     end
 
     # `Net::HTTP` resends a GET that timed out once by itself, which doubles the
