@@ -45,6 +45,23 @@ module Zenmanage
       @rollout = rollout
     end
 
+    # Whether the flag holds a value of its own type to serve. A value that wraps
+    # something else, such as a string flag whose value is `{"duration" => "PT5S"}`
+    # or a boolean one, is not readable. A value that isn't wrapped at all is.
+    #
+    # @return [Boolean]
+    def readable_value?
+      raw = @target.value.value
+      return true unless raw.is_a?(Hash)
+
+      case @type
+      when "boolean" then [true, false].include?(raw["boolean"])
+      when "string"  then raw["string"].is_a?(String)
+      when "number"  then raw["number"].is_a?(Numeric)
+      else                !raw["json"].nil?
+      end
+    end
+
     # Whether a boolean flag is on. Always `false` for string, number and json flags.
     #
     # @return [Boolean]
