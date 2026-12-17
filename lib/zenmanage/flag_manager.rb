@@ -28,6 +28,7 @@ module Zenmanage
       @store       = RuleStore.new(
         api_client: api_client, cache: cache, cache_ttl: cache_ttl, logger: logger, cache_key: cache_key,
       )
+      @logger      = logger
       @context     = Context.new("anonymous")
       @defaults    = DefaultsCollection.new
     end
@@ -36,15 +37,17 @@ module Zenmanage
     # the {DefaultsCollection} are included with their default value, so a total
     # rule-loading failure returns the configured defaults.
     #
+    # A flag whose value for this context is one the SDK can't read is left out, like a
+    # missing flag, so its default (if there is one) is listed instead.
+    #
     # Does not report usage.
     #
     # @return [Array<Flag>]
     def all
-      loaded = @store.flags
-      fallbacks = @defaults.all.reject { |key, value| loaded.key?(key) || value.nil? }
+      evaluated = @store.flags.transform_values { |flag| evaluate_flag(flag) }.compact
+      fallbacks = @defaults.all.reject { |key, value| evaluated.key?(key) || value.nil? }
 
-      loaded.values.map { |flag| evaluate_flag(flag) } +
-        fallbacks.map { |key, value| create_flag_from_default(key, value) }
+      evaluated.values + fallbacks.map { |key, value| create_flag_from_default(key, value) }
     end
 
     # Return a single flag by key, evaluated against the current context, and report
@@ -62,7 +65,8 @@ module Zenmanage
     # @raise [EvaluationError] if the flag is not found and no default is set
     def single(key, default = nil)
       key = key.to_s
-      flag = @store.flags[key]
+      stored = @store.flags[key]
+      flag = stored && evaluate_flag(stored)
       # The default the caller would have fallen back to is recorded on every usage
       # report, not only on the fallback paths.
       fallback = default.nil? ? @defaults.get(key) : default
@@ -70,7 +74,7 @@ module Zenmanage
       raise EvaluationError, not_found_message(key) if flag.nil? && fallback.nil?
 
       report_usage(key, usage_context, fallback)
-      flag ? evaluate_flag(flag) : create_flag_from_default(key, fallback)
+      flag || create_flag_from_default(key, fallback)
     end
 
     # Return a new FlagManager with the given context applied.
@@ -119,8 +123,26 @@ module Zenmanage
       error ? "Flag not found: #{key} (rules failed to load: #{error.message})" : "Flag not found: #{key}"
     end
 
+    # The flag as this context is served it, or `nil` when it has no value to serve, or the
+    # value the rollout and the rules chose is one the SDK can't read. It is checked after
+    # they have chosen it, so an unreadable value takes the flag out only for the contexts
+    # served that value.
+    #
+    # @return [Flag, nil]
     def evaluate_flag(flag)
+      evaluated = select_flag(flag)
+      return nil if evaluated.nil?
+      return evaluated if evaluated.readable_value?
+
+      @logger.debug("Flag '#{flag.key}' has a value this SDK can't read for this context; treating it as missing")
+      nil
+    end
+
+    # @return [Flag, nil] `nil` for a flag whose only published value is in its rollout, for a
+    #   context outside it
+    def select_flag(flag)
       target, rules = rollout_selection(flag)
+      return nil if target.nil?
 
       # Evaluate rules against a temporary flag carrying the selected target/rules
       matched_value = @rule_engine.evaluate(flag_with(flag, target, rules), @context)
@@ -135,7 +157,8 @@ module Zenmanage
     # The target/rules pair to evaluate: the rollout's when the context falls
     # inside the rollout bucket, otherwise the flag's own.
     #
-    # @return [Array(Target, Array<Rule>)]
+    # @return [Array(Target, Array<Rule>)] the target is `nil` for a flag with no value of
+    #   its own, for a context outside its rollout
     def rollout_selection(flag)
       rollout   = flag.rollout
       in_bucket = rollout && RolloutBucket.in_bucket?(rollout.salt, @context.identifier, rollout.percentage)
