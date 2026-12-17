@@ -229,12 +229,31 @@ RSpec.describe Zenmanage::FlagManager do
       end
     end
 
-    it "keeps serving a json flag whose value is an object, an array or a bare scalar" do
-      [{ "a" => 1 }, [1], 5].each do |json|
+    it "keeps serving a json flag whose value is an object or an array" do
+      [{ "a" => 1 }, [1]].each do |json|
         flag = build_json_flag(key: "odd", value: json)
 
-        expect(served(flag, outside, {}).as_json).to eq(json.is_a?(Hash) || json.is_a?(Array) ? json : {})
+        expect(served(flag, outside, {}).as_json).to eq(json)
       end
+    end
+
+    it "treats a json flag whose value is a bare scalar as missing" do
+      [5, "text", true].each do |json|
+        flag = build_json_flag(key: "odd", value: json)
+
+        expect(served(flag, outside, { "fallback" => true }).as_json).to eq({ "fallback" => true })
+      end
+    end
+
+    it "logs the flag key at debug level" do
+      logger = instance_double(Zenmanage::NullLogger, debug: nil)
+      logging = described_class.new(api_client: api_client, cache: cache, rule_engine: engine, cache_ttl: 3600,
+                                    logger: logger)
+      stub_api_with([build_string_flag(key: "odd").merge("target" => valued(unreadable))])
+
+      logging.with_context(outside).single("odd", "fallback")
+
+      expect(logger).to have_received(:debug).with(/Flag 'odd'.*can't read/)
     end
 
     it "reports usage once for a flag that is served and once for one that is not" do

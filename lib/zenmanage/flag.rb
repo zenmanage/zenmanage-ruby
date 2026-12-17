@@ -46,8 +46,9 @@ module Zenmanage
     end
 
     # Whether the flag holds a value of its own type to serve. A value that wraps
-    # something else, such as a string flag whose value is `{"duration" => "PT5S"}`
-    # or a boolean one, is not readable. A value that isn't wrapped at all is.
+    # something else, such as a string flag whose value is `{"duration" => "PT5S"}`,
+    # is not readable, and neither is a json value that isn't an object or an array,
+    # since {#as_json} can't return it. A value that isn't wrapped at all is.
     #
     # @return [Boolean]
     def readable_value?
@@ -58,7 +59,7 @@ module Zenmanage
       when "boolean" then [true, false].include?(raw["boolean"])
       when "string"  then raw["string"].is_a?(String)
       when "number"  then raw["number"].is_a?(Numeric)
-      else                !raw["json"].nil?
+      else                raw["json"].is_a?(Hash) || raw["json"].is_a?(Array)
       end
     end
 

@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- A flag whose value the SDK can't read, such as a string flag whose value is `{"duration": "PT5S"}`, is now treated as
+- A flag whose value the SDK can't read, such as a string flag whose value is `{"duration": "PT5S"}` or a json flag whose value is a bare scalar, is now treated as
   missing: `single()` serves your default and `all` leaves it out. Before, `single()` served the first value in the
   wrapper (`"PT5S"`) and `all` listed the flag with an empty one. This covers an unreadable base value, an unreadable
   value on the rule that matches, and an unreadable rollout value. The value is checked after the rollout and the rules

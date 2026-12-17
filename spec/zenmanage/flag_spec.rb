@@ -203,7 +203,7 @@ RSpec.describe Zenmanage::Flag do
       "boolean" => [{ "boolean" => true }, { "boolean" => false }],
       "string" => [{ "string" => "x" }, { "string" => "" }],
       "number" => [{ "number" => 1 }, { "number" => 0 }, { "number" => 1.5 }],
-      "json" => [{ "json" => { "a" => 1 } }, { "json" => [] }, { "json" => 5 }],
+      "json" => [{ "json" => { "a" => 1 } }, { "json" => [] }, { "json" => {} }],
     }.each do |type, values|
       values.each do |raw|
         it "is true for a #{type} flag whose value is #{raw.inspect}" do
@@ -224,6 +224,9 @@ RSpec.describe Zenmanage::Flag do
       ["json", { "string" => "x" }],
       ["string", {}],
       ["json", { "json" => nil }],
+      ["json", { "json" => 5 }],
+      ["json", { "json" => "text" }],
+      ["json", { "json" => true }],
     ].each do |type, raw|
       it "is false for a #{type} flag whose value is #{raw.inspect}" do
         expect(flag_with_value(type, raw).readable_value?).to be(false)
