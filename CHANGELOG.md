@@ -15,6 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   value on the rule that matches, and an unreadable rollout value. The value is checked after the rollout and the rules
   have chosen it, so only a context that is served it is affected. A flag with an unreadable base value still serves a
   readable value from a matching rule or rollout.
+- A flag with no value of its own and an active rollout is no longer left out of the rules file. That is the state of a
+  flag whose only published value is rolling out, with a `target` of `[]`. A context inside the rollout is now served the
+  rollout value, and `all` lists the flag. A context outside the rollout, or with no identifier, gets your default, and
+  `all` leaves the flag out. A flag with an empty `target` and no readable rollout is still treated as missing. Rules on
+  the flag's own, missing value are not evaluated.
 
 ## [1.2.2] - 2026-12-14
 
