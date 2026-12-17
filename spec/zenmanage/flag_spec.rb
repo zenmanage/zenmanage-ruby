@@ -193,6 +193,51 @@ RSpec.describe Zenmanage::Flag do
     end
   end
 
+  describe "#readable_value?" do
+    def flag_with_value(type, raw)
+      target = Zenmanage::Target.new(value: Zenmanage::RuleValue.new("1", raw))
+      described_class.new(version: "1", type: type, key: "k", name: "K", target: target)
+    end
+
+    {
+      "boolean" => [{ "boolean" => true }, { "boolean" => false }],
+      "string" => [{ "string" => "x" }, { "string" => "" }],
+      "number" => [{ "number" => 1 }, { "number" => 0 }, { "number" => 1.5 }],
+      "json" => [{ "json" => { "a" => 1 } }, { "json" => [] }, { "json" => {} }],
+    }.each do |type, values|
+      values.each do |raw|
+        it "is true for a #{type} flag whose value is #{raw.inspect}" do
+          expect(flag_with_value(type, raw).readable_value?).to be(true)
+        end
+      end
+    end
+
+    [
+      ["string", { "duration" => "PT5S" }],
+      ["boolean", { "duration" => "PT5S" }],
+      ["number", { "duration" => "PT5S" }],
+      ["json", { "duration" => "PT5S" }],
+      ["string", { "number" => 1 }],
+      ["string", { "string" => 7 }],
+      ["boolean", { "boolean" => "true" }],
+      ["number", { "number" => "1" }],
+      ["json", { "string" => "x" }],
+      ["string", {}],
+      ["json", { "json" => nil }],
+      ["json", { "json" => 5 }],
+      ["json", { "json" => "text" }],
+      ["json", { "json" => true }],
+    ].each do |type, raw|
+      it "is false for a #{type} flag whose value is #{raw.inspect}" do
+        expect(flag_with_value(type, raw).readable_value?).to be(false)
+      end
+    end
+
+    it "is true for a value that isn't wrapped at all" do
+      expect(flag_with_value("string", "plain").readable_value?).to be(true)
+    end
+  end
+
   describe "#to_h" do
     it "round-trips via to_h and from_hash" do
       original = described_class.from_hash(flag_hash(type: "boolean", value_key: "boolean", value: false))
