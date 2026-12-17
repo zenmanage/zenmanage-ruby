@@ -246,7 +246,7 @@ RSpec.describe Zenmanage::FlagManager do
     end
 
     it "logs the flag key at debug level" do
-      logger = instance_double(Zenmanage::NullLogger, debug: nil)
+      logger = instance_spy(Zenmanage::NullLogger)
       logging = described_class.new(api_client: api_client, cache: cache, rule_engine: engine, cache_ttl: 3600,
                                     logger: logger)
       stub_api_with([build_string_flag(key: "odd").merge("target" => valued(unreadable))])
