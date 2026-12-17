@@ -32,7 +32,9 @@ module Zenmanage
     # @param type [String] `"boolean"`, `"string"`, `"number"`, or `"json"`
     # @param key [String] unique flag identifier
     # @param name [String] human-readable flag name
-    # @param target [Target] the evaluated target value
+    # @param target [Target, nil] the evaluated target value. `nil` for a flag whose only
+    #   published value is in its rollout: it has no value of its own, so a context outside
+    #   the rollout is not served it.
     # @param rules [Array<Rule>]
     # @param rollout [Rollout, nil]
     def initialize(version:, type:, key:, name:, target:, rules: [], rollout: nil)
@@ -52,6 +54,8 @@ module Zenmanage
     #
     # @return [Boolean]
     def readable_value?
+      return false if @target.nil?
+
       raw = @target.value.value
       return true unless raw.is_a?(Hash)
 
@@ -159,13 +163,15 @@ module Zenmanage
     #   or its rollout has no value to serve.
     def self.from_hash(data)
       type, rollout_data = readable_parts(data)
+      target_data = HashAccess.value(data, :target)
 
       new(
         version: HashAccess.string(data, :version, ""),
         type: type,
         key: HashAccess.string(data, :key, ""),
         name: HashAccess.string(data, :name, ""),
-        target: Target.from_hash(HashAccess.hash(data, :target)),
+        # A flag with no value of its own keeps no target; only its rollout can serve it.
+        target: Target.value?(target_data) ? Target.from_hash(HashAccess.hash(data, :target)) : nil,
         rules: HashAccess.array(data, :rules).map { |r| Rule.from_hash(r) },
         rollout: rollout_data.is_a?(Hash) ? Rollout.from_hash(rollout_data) : nil,
       )
@@ -180,10 +186,11 @@ module Zenmanage
       key = HashAccess.string(data, :key, "")
       raise ArgumentError, "Unsupported flag type #{type.inspect} for flag #{key}" unless KNOWN_TYPES.include?(type)
 
+      # A flag with no value of its own is kept when its rollout has one, as in the
+      # JavaScript SDK. A rollout has to have a value whenever there is one.
       rollout_data = HashAccess.value(data, :rollout)
-      sources = rollout_data.is_a?(Hash) ? [data, rollout_data] : [data]
-      readable = sources.all? { |source| Target.value?(HashAccess.value(source, :target)) }
-      raise ArgumentError, "No value for flag #{key}" unless readable
+      source = rollout_data.is_a?(Hash) ? rollout_data : data
+      raise ArgumentError, "No value for flag #{key}" unless Target.value?(HashAccess.value(source, :target))
 
       [type, rollout_data]
     end
@@ -196,7 +203,7 @@ module Zenmanage
         "type" => @type,
         "key" => @key,
         "name" => @name,
-        "target" => @target.to_h,
+        "target" => @target ? @target.to_h : {},
         "rules" => @rules.map(&:to_h),
       }
       h["rollout"] = @rollout.to_h if @rollout

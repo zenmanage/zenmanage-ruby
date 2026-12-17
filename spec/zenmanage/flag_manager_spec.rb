@@ -276,6 +276,149 @@ RSpec.describe Zenmanage::FlagManager do
     end
   end
 
+  describe "with a flag whose only published value is in its rollout" do
+    # CRC32B("test-salt:user-0") buckets at 34 (inside a 50% rollout), "user-2" at 98 (outside).
+    let(:inside)  { Zenmanage::Context.single("user", "user-0") }
+    let(:outside) { Zenmanage::Context.single("user", "user-2") }
+
+    # Each lookup reports its usage from a background thread.
+    before { stub_request(:post, "#{api_url}/v1/flags/new-flag/usage").to_return(status: 200, body: "") }
+
+    def valued(value)
+      { "version" => "1", "expiredAt" => nil, "publishedAt" => "2024-01-01T00:00:00Z", "scheduledAt" => nil,
+        "value" => { "version" => "1", "value" => value } }
+    end
+
+    def rule(value, country: "US")
+      { "version" => "1", "description" => "rule", "position" => 1,
+        "criteria" => [{ "selector" => "attribute", "selectorSubtype" => "country", "comparer" => "equal",
+                         "values" => [{ "identifier" => country, "type" => "static" }] }],
+        "value" => { "version" => "1", "value" => value } }
+    end
+
+    def rollout(percentage: 50, rules: [])
+      { "target" => valued({ "string" => "rollout" }), "rules" => rules, "percentage" => percentage,
+        "salt" => "test-salt", "status" => "active" }
+    end
+
+    def rollout_only(target: [], **options)
+      build_string_flag(key: "new-flag").merge("target" => target, "rollout" => rollout(**options))
+    end
+
+    def in_country(identifier, country)
+      Zenmanage::Context.new("user", identifier: identifier)
+                        .tap { |ctx| ctx.add_attribute(Zenmanage::Attribute.new("country", [country])) }
+    end
+
+    # A manager of its own each time, since the rules are loaded once per manager.
+    def fresh(flags)
+      stub_api_with(flags)
+      described_class.new(api_client: api_client, cache: cache, rule_engine: engine, cache_ttl: 3600)
+    end
+
+    # What a rules file can hold for a flag with no value of its own.
+    {
+      "an empty list" => [],
+      "an empty object" => {},
+      "null" => nil,
+      "no value" => { "version" => "1" },
+      "an empty wrapper" => { "version" => "1", "value" => { "version" => "1", "value" => {} } },
+    }.each do |form, target|
+      context "when its own target is #{form}" do
+        let(:flags) { [rollout_only(target: target), build_boolean_flag(key: "fine")] }
+
+        it "serves the rollout value inside the rollout" do
+          inside_manager = fresh(flags).with_context(inside)
+
+          expect(inside_manager.single("new-flag", "fallback").as_string).to eq("rollout")
+          expect(inside_manager.single("new-flag").as_string).to eq("rollout")
+          expect(inside_manager.all.map(&:key)).to contain_exactly("new-flag", "fine")
+        end
+
+        it "serves the default outside the rollout" do
+          outside_manager = fresh(flags).with_context(outside)
+
+          expect(outside_manager.single("new-flag", "fallback").as_string).to eq("fallback")
+          expect do
+            outside_manager.single("new-flag")
+          end.to raise_error(Zenmanage::EvaluationError, /Flag not found: new-flag/)
+          expect(outside_manager.all.map(&:key)).to eq(["fine"])
+        end
+      end
+    end
+
+    it "serves the default to a context with no identifier" do
+      anonymous = fresh([rollout_only, build_boolean_flag(key: "fine")])
+
+      expect(anonymous.single("new-flag", "fallback").as_string).to eq("fallback")
+      expect(anonymous.all.map(&:key)).to eq(["fine"])
+    end
+
+    it "keeps serving the other flags" do
+      expect(fresh([rollout_only,
+                    build_boolean_flag(key: "fine")]).with_context(outside).single("fine").as_bool).to be(true)
+    end
+
+    it "includes everyone with an identifier at 100% and nobody at 0%" do
+      expect(fresh([rollout_only(percentage: 100)]).with_context(outside).all.map(&:key)).to eq(["new-flag"])
+      expect(fresh([rollout_only(percentage: 0)]).with_context(inside).all).to be_empty
+    end
+
+    it "evaluates the rules of the rollout inside it" do
+      flag = rollout_only(rules: [rule({ "string" => "rollout-us" })])
+
+      expect(fresh([flag]).with_context(in_country("user-0", "US")).single("new-flag").as_string).to eq("rollout-us")
+      expect(fresh([flag]).with_context(in_country("user-0", "CA")).single("new-flag").as_string).to eq("rollout")
+    end
+
+    it "does not evaluate rules of its own, which sit on a value it doesn't have" do
+      flag = rollout_only.merge("rules" => [rule({ "string" => "base-rule" })])
+
+      expect(fresh([flag]).with_context(in_country("user-2", "US")).single("new-flag",
+                                                                           "fallback").as_string).to eq("fallback")
+    end
+
+    it "takes the flag out for a context served a rollout value it can't read" do
+      flag = rollout_only
+      flag["rollout"]["target"] = valued({ "duration" => "PT5S" })
+
+      expect(fresh([flag]).with_context(inside).single("new-flag", "fallback").as_string).to eq("fallback")
+      expect(fresh([flag]).with_context(inside).all).to be_empty
+    end
+
+    it "still drops it when the rollout has no value either" do
+      flag = rollout_only
+      flag["rollout"]["target"] = []
+
+      expect(fresh([flag, build_boolean_flag(key: "fine")]).with_context(inside).all.map(&:key)).to eq(["fine"])
+    end
+
+    it "reports usage for a served flag and none for a missing one with no default" do
+      usage_stub = stub_request(:post, "#{api_url}/v1/flags/new-flag/usage").to_return(status: 200, body: "")
+
+      wait_for_background_threads { fresh([rollout_only]).with_context(inside).single("new-flag") }
+      expect(usage_stub).to have_been_requested.once
+
+      wait_for_background_threads do
+        expect { fresh([rollout_only]).with_context(outside).single("new-flag") }.to raise_error(Zenmanage::EvaluationError)
+      end
+      expect(usage_stub).to have_been_requested.once
+    end
+
+    it "is read back from the cache the same way" do
+      shared = Zenmanage::Cache::MemoryCache.new
+      stub_api_with([rollout_only])
+      build = -> { described_class.new(api_client: api_client, cache: shared, rule_engine: engine, cache_ttl: 3600) }
+
+      expect(build.call.with_context(inside).single("new-flag").as_string).to eq("rollout")
+      cached = build.call
+
+      expect(cached.with_context(inside).single("new-flag").as_string).to eq("rollout")
+      expect(cached.with_context(outside).single("new-flag", "fallback").as_string).to eq("fallback")
+      expect(a_request(:get, "#{cdn_url}#{cdn_path}")).to have_been_made.once
+    end
+  end
+
   describe "#all" do
     it "returns all flags" do
       stub_api_with([

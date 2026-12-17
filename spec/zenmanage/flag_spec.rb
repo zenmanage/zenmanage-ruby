@@ -278,6 +278,34 @@ RSpec.describe Zenmanage::Flag do
       end
     end
 
+    it "keeps a flag with no value of its own when its rollout has one" do
+      [[], {}, nil, { "version" => "1" }, { "value" => { "value" => {} } }].each do |target|
+        flag = described_class.from_hash(data.merge("target" => target, "rollout" => rollout))
+
+        expect(flag.target).to be_nil
+        expect(flag.rollout.target.value.value).to eq({ "string" => "variant-a" })
+        expect(flag.readable_value?).to be(false)
+      end
+    end
+
+    it "still rejects an empty target when the rollout is not an object" do
+      expect_unreadable(data.merge("target" => [], "rollout" => "active"), "No value for flag test-flag")
+    end
+
+    it "rejects an empty target whose rollout has no value either" do
+      expect_unreadable(data.merge("target" => [], "rollout" => rollout.merge("target" => [])),
+                        "No value for flag test-flag")
+      expect_unreadable(data.merge("target" => [], "rollout" => rollout.except("target")),
+                        "No value for flag test-flag")
+    end
+
+    it "writes a flag with no value of its own back as an empty target" do
+      flag = described_class.from_hash(data.merge("target" => [], "rollout" => rollout))
+
+      expect(flag.to_h["target"]).to eq({})
+      expect(described_class.from_hash(flag.to_h).target).to be_nil
+    end
+
     it "rejects a rollout whose target has no value" do
       expect_unreadable(data.merge("rollout" => rollout.except("target")), "No value for flag test-flag")
       expect_unreadable(data.merge("rollout" => rollout.merge("target" => [])), "No value for flag test-flag")
