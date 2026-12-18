@@ -191,14 +191,36 @@ module Zenmanage
       # Java and Kotlin SDKs. One whose value this release can't read still counts: it makes the
       # flag missing for the contexts it serves.
       rollout_data = HashAccess.value(data, :rollout)
-      rollout_data = nil unless rollout_data.is_a?(Hash) && Target.value?(HashAccess.value(rollout_data, :target))
-      unless rollout_data || Target.value?(HashAccess.value(data, :target))
-        raise ArgumentError, "No value for flag #{key}"
-      end
+      rollout_data = nil if rollout_data.is_a?(Hash) && holds_nothing?(HashAccess.value(rollout_data, :target))
+      source = rollout_data.is_a?(Hash) ? rollout_data : data
+      raise ArgumentError, "No value for flag #{key}" unless Target.value?(HashAccess.value(source, :target))
 
       [type, rollout_data]
     end
     private_class_method :readable_parts
+
+    # Whether a raw target has nothing in it: absent, `nil`, `[]` or `{}`, or no value or an empty
+    # one. A value that is there but isn't an object, such as a String, is not nothing: it is one
+    # this release can't read.
+    #
+    # @return [Boolean]
+    def self.holds_nothing?(target)
+      return true if blank?(target)
+      return false unless target.is_a?(Hash)
+
+      wrapper = HashAccess.value(target, :value)
+      return true if blank?(wrapper)
+      return false unless wrapper.is_a?(Hash)
+
+      inner = wrapper.fetch("value") { wrapper[:value] }
+      blank?(inner) || (inner.is_a?(Hash) && inner.values.all?(&:nil?))
+    end
+    private_class_method :holds_nothing?
+
+    def self.blank?(value)
+      value.nil? || ((value.is_a?(Hash) || value.is_a?(Array)) && value.empty?)
+    end
+    private_class_method :blank?
 
     # @return [Hash]
     def to_h

@@ -316,10 +316,18 @@ RSpec.describe Zenmanage::Flag do
       end
     end
 
-    it "keeps a rollout whose value it can't read" do
-      unreadable = rollout.merge("target" => { "value" => { "value" => { "duration" => "PT5S" } } })
+    it "does not ignore a rollout whose value is there but malformed" do
+      ["unexpected", ["unexpected"], { "value" => "unexpected" }, { "value" => ["unexpected"] }].each do |target|
+        expect_unreadable(data.merge("rollout" => rollout.merge("target" => target)), "No value for flag test-flag")
+      end
+    end
 
-      expect(described_class.from_hash(data.merge("rollout" => unreadable)).rollout).not_to be_nil
+    it "keeps a rollout whose value it can't read" do
+      [{ "duration" => "PT5S" }, ["unexpected"]].each do |wrapper|
+        unreadable = rollout.merge("target" => { "value" => { "value" => wrapper } })
+
+        expect(described_class.from_hash(data.merge("rollout" => unreadable)).rollout).not_to be_nil
+      end
     end
 
     it "keeps a value that is false, zero or empty" do
