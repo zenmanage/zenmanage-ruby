@@ -386,6 +386,32 @@ RSpec.describe Zenmanage::FlagManager do
       expect(fresh([flag]).with_context(inside).all).to be_empty
     end
 
+    describe "with a base value and a rollout that has no value of its own" do
+      let(:rules) { [rule({ "string" => "rollout-rule" })] }
+
+      [[], {}, nil, "missing", { "version" => "1" }, { "value" => { "value" => {} } }].each do |target|
+        it "ignores the rollout, rules and all, when its target is #{target.inspect}" do
+          flag = build_string_flag(key: "new-flag", value: "base")
+          flag["rollout"] = rollout(percentage: 100, rules: rules)
+          target == "missing" ? flag["rollout"].delete("target") : flag["rollout"]["target"] = target
+
+          manager = fresh([flag, build_boolean_flag(key: "fine")]).with_context(in_country("user-0", "US"))
+
+          expect(manager.single("new-flag", "fallback").as_string).to eq("base")
+          expect(manager.single("new-flag").as_string).to eq("base")
+          expect(manager.all.map(&:key)).to eq(%w[new-flag fine])
+        end
+      end
+
+      it "still takes the flag out for a context served a rollout value it can't read" do
+        flag = build_string_flag(key: "new-flag", value: "base")
+        flag["rollout"] = rollout(percentage: 100).merge("target" => valued({ "duration" => "PT5S" }))
+
+        expect(fresh([flag]).with_context(inside).single("new-flag", "fallback").as_string).to eq("fallback")
+        expect(fresh([flag]).with_context(inside).all).to be_empty
+      end
+    end
+
     it "still drops it when the rollout has no value either" do
       flag = rollout_only
       flag["rollout"]["target"] = []

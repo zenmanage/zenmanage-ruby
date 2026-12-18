@@ -186,15 +186,44 @@ module Zenmanage
       key = HashAccess.string(data, :key, "")
       raise ArgumentError, "Unsupported flag type #{type.inspect} for flag #{key}" unless KNOWN_TYPES.include?(type)
 
-      # A flag with no value of its own is kept when its rollout has one, as in the
-      # JavaScript SDK. A rollout has to have a value whenever there is one.
+      # A flag with no value of its own is kept when its rollout has one, as in the JavaScript
+      # SDK. A rollout with no value of its own is ignored, rules and all, as in the JavaScript,
+      # Java and Kotlin SDKs. One whose value this release can't read still counts: it makes the
+      # flag missing for the contexts it serves.
       rollout_data = HashAccess.value(data, :rollout)
+      rollout_data = nil if rollout_data.is_a?(Hash) && holds_nothing?(HashAccess.value(rollout_data, :target))
       source = rollout_data.is_a?(Hash) ? rollout_data : data
       raise ArgumentError, "No value for flag #{key}" unless Target.value?(HashAccess.value(source, :target))
 
       [type, rollout_data]
     end
     private_class_method :readable_parts
+
+    # Whether a raw target has nothing in it: absent, `nil`, `[]` or `{}`, or no value or an empty
+    # one. A value that is there but isn't an object, such as a String, is not nothing: it is one
+    # this release can't read.
+    #
+    # @return [Boolean]
+    def self.holds_nothing?(target)
+      return true if blank?(target)
+      return false unless target.is_a?(Hash)
+
+      wrapper = HashAccess.value(target, :value)
+      return true if blank?(wrapper)
+
+      wrapper.is_a?(Hash) && nothing_inside?(wrapper.fetch("value") { wrapper[:value] })
+    end
+    private_class_method :holds_nothing?
+
+    def self.nothing_inside?(inner)
+      blank?(inner) || (inner.is_a?(Hash) && inner.values.all?(&:nil?))
+    end
+    private_class_method :nothing_inside?
+
+    def self.blank?(value)
+      value.nil? || ((value.is_a?(Hash) || value.is_a?(Array)) && value.empty?)
+    end
+    private_class_method :blank?
 
     # @return [Hash]
     def to_h

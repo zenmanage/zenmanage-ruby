@@ -20,6 +20,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rollout value, and `all` lists the flag. A context outside the rollout, or with no identifier, gets your default, and
   `all` leaves the flag out. A flag with an empty `target` and no readable rollout is still treated as missing. Rules on
   the flag's own, missing value are not evaluated.
+- A flag with a base value and an active rollout that has no value of its own is no longer left out of the rules file, so
+  everyone got your default. A rollout with no value of its own is now ignored, rules and all, and the base value is
+  served, as in the JavaScript, Java and Kotlin SDKs. A rollout whose value the SDK can't read still makes the flag
+  missing for the people it serves.
 
 ## [1.2.2] - 2026-12-14
 
