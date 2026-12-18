@@ -306,9 +306,20 @@ RSpec.describe Zenmanage::Flag do
       expect(described_class.from_hash(flag.to_h).target).to be_nil
     end
 
-    it "rejects a rollout whose target has no value" do
-      expect_unreadable(data.merge("rollout" => rollout.except("target")), "No value for flag test-flag")
-      expect_unreadable(data.merge("rollout" => rollout.merge("target" => [])), "No value for flag test-flag")
+    it "ignores a rollout whose target has no value" do
+      [rollout.except("target"), rollout.merge("target" => []), rollout.merge("target" => {}),
+       rollout.merge("target" => { "value" => { "value" => {} } })].each do |valueless|
+        flag = described_class.from_hash(data.merge("rollout" => valueless))
+
+        expect(flag.rollout).to be_nil
+        expect(flag.target.value.value).to eq(data["target"]["value"]["value"])
+      end
+    end
+
+    it "keeps a rollout whose value it can't read" do
+      unreadable = rollout.merge("target" => { "value" => { "value" => { "duration" => "PT5S" } } })
+
+      expect(described_class.from_hash(data.merge("rollout" => unreadable)).rollout).not_to be_nil
     end
 
     it "keeps a value that is false, zero or empty" do

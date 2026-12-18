@@ -186,11 +186,15 @@ module Zenmanage
       key = HashAccess.string(data, :key, "")
       raise ArgumentError, "Unsupported flag type #{type.inspect} for flag #{key}" unless KNOWN_TYPES.include?(type)
 
-      # A flag with no value of its own is kept when its rollout has one, as in the
-      # JavaScript SDK. A rollout has to have a value whenever there is one.
+      # A flag with no value of its own is kept when its rollout has one, as in the JavaScript
+      # SDK. A rollout with no value of its own is ignored, rules and all, as in the JavaScript,
+      # Java and Kotlin SDKs. One whose value this release can't read still counts: it makes the
+      # flag missing for the contexts it serves.
       rollout_data = HashAccess.value(data, :rollout)
-      source = rollout_data.is_a?(Hash) ? rollout_data : data
-      raise ArgumentError, "No value for flag #{key}" unless Target.value?(HashAccess.value(source, :target))
+      rollout_data = nil unless rollout_data.is_a?(Hash) && Target.value?(HashAccess.value(rollout_data, :target))
+      unless rollout_data || Target.value?(HashAccess.value(data, :target))
+        raise ArgumentError, "No value for flag #{key}"
+      end
 
       [type, rollout_data]
     end
