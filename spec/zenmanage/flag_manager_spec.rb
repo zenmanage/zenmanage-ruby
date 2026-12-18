@@ -762,6 +762,180 @@ RSpec.describe Zenmanage::FlagManager do
     end
   end
 
+  # A rules file that lists the identifiers of its context and segment rules as digests.
+  describe "with hashed identifiers" do
+    let(:salt) { "0123456789abcdef0123456789abcdef" }
+    let(:marker) { { "algorithm" => "sha256", "salt" => salt } }
+    let(:memory_cache) { Zenmanage::Cache::MemoryCache.new }
+    let(:alice) { Zenmanage::Context.single("user", "alice@example.com") }
+    let(:bob) { Zenmanage::Context.single("user", "bob@example.com") }
+
+    # In a 50% rollout of the salt "test-salt", "user-11" is inside and "user-4" outside, but the digests of the two
+    # would be the other way round.
+    let(:inside)  { Zenmanage::Context.single("user", "user-11") }
+    let(:outside) { Zenmanage::Context.single("user", "user-4") }
+
+    def digest(identifier, with: salt)
+      Zenmanage::IdentifierHash.new("sha256", with).digest(identifier)
+    end
+
+    def value(text)
+      { "version" => "1", "expiredAt" => nil, "publishedAt" => "2024-01-01T00:00:00Z", "scheduledAt" => nil,
+        "value" => { "version" => "1", "value" => { "string" => text } } }
+    end
+
+    def listed(selector, identifiers, comparer: "in")
+      { "version" => "1", "description" => "rule", "position" => 1,
+        "criteria" => [{ "selector" => selector, "selectorSubtype" => nil, "comparer" => comparer,
+                         "values" => identifiers.map { |id| { "identifier" => id, "type" => "user" } } }],
+        "value" => { "version" => "1", "value" => { "string" => "vip" } } }
+    end
+
+    def flag(rules: [], rollout: nil)
+      build_string_flag(key: "plan", value: "base").merge("rules" => rules, "rollout" => rollout).compact
+    end
+
+    def rollout(rules: [])
+      { "target" => value("rolled"), "rules" => rules, "percentage" => 50, "salt" => "test-salt", "status" => "active" }
+    end
+
+    def manager_for(flags, marker: self.marker)
+      payload = { "version" => "1", "flags" => flags }
+      payload["identifier_hash"] = marker unless marker.nil?
+      stub_request(:get, "#{api_url}/v1/flag-json")
+        .to_return(status: 200, body: { "data" => { "cdn" => cdn_url, "path" => cdn_path } }.to_json)
+      stub_request(:get, "#{cdn_url}#{cdn_path}").to_return(status: 200, body: payload.to_json)
+
+      described_class.new(api_client: api_client, cache: memory_cache, rule_engine: engine, cache_ttl: 3600)
+    end
+
+    def served(manager, context)
+      manager.with_context(context).single("plan", "unset").as_string
+    end
+
+    %w[context segment].each do |selector|
+      it "serves the value of a #{selector} rule that lists the digest of the context's identifier" do
+        manager = manager_for([flag(rules: [listed(selector, [digest("alice@example.com")])])])
+
+        expect(served(manager, alice)).to eq("vip")
+        expect(served(manager, bob)).to eq("base")
+      end
+
+      it "serves no value from a #{selector} rule that lists raw identifiers under a marker" do
+        manager = manager_for([flag(rules: [listed(selector, ["alice@example.com"])])])
+
+        expect(served(manager, alice)).to eq("base")
+      end
+
+      it "serves the value of a #{selector} rule that lists raw identifiers when the file has no marker" do
+        manager = manager_for([flag(rules: [listed(selector, ["alice@example.com"])])], marker: nil)
+
+        expect(served(manager, alice)).to eq("vip")
+        expect(served(manager, bob)).to eq("base")
+      end
+    end
+
+    it "evaluates each rule against the file that came with it" do
+      manager = manager_for([flag(rules: [listed("context", [digest("alice@example.com")])])])
+      manager.single("plan")
+
+      expect(manager.all.map(&:key)).to eq(["plan"])
+      expect(served(manager, alice)).to eq("vip")
+    end
+
+    it "lists the flags of a file that lists digests, evaluated for the context" do
+      manager = manager_for([flag(rules: [listed("context", [digest("alice@example.com")])])])
+
+      expect(manager.with_context(alice).all.map(&:as_string)).to eq(["vip"])
+      expect(manager.with_context(bob).all.map(&:as_string)).to eq(["base"])
+    end
+
+    it "buckets a rollout on the raw identifier of the context, not its digest" do
+      by_digest = [inside, outside].map do |ctx|
+        Zenmanage::RolloutBucket.in_bucket?("test-salt", digest(ctx.identifier), 50)
+      end
+      expect(by_digest).to eq([false, true])
+
+      manager = manager_for([flag(rollout: rollout)])
+
+      expect(served(manager, inside)).to eq("rolled")
+      expect(served(manager, outside)).to eq("base")
+    end
+
+    it "matches the rules of a rollout by digest too" do
+      vip = listed("context", [digest("user-11")])
+      manager = manager_for([flag(rollout: rollout(rules: [vip]))])
+
+      expect(served(manager, inside)).to eq("vip")
+    end
+
+    it "keeps a negated rule from matching a context with no identifier" do
+      manager = manager_for([flag(rules: [listed("context", [digest("alice@example.com")], comparer: "notin")])])
+
+      expect(served(manager, Zenmanage::Context.new("user"))).to eq("base")
+      expect(served(manager, Zenmanage::Context.single("user", ""))).to eq("base")
+      expect(served(manager, bob)).to eq("vip")
+    end
+
+    it "serves the base value with no context at all" do
+      manager = manager_for([flag(rules: [listed("context", [digest("alice@example.com")], comparer: "notin")])])
+
+      expect(manager.single("plan", "unset").as_string).to eq("base")
+    end
+
+    context "with a marker it can't use" do
+      let(:marker) { { "algorithm" => "sha512", "salt" => salt } }
+
+      it "matches no context or segment rule, negated ones included" do
+        rules = [listed("context", [digest("alice@example.com")]),
+                 listed("segment", [digest("bob@example.com")], comparer: "notin")]
+        manager = manager_for([flag(rules: rules)])
+
+        expect(served(manager, alice)).to eq("base")
+        expect(served(manager, bob)).to eq("base")
+      end
+
+      it "still serves a rollout, which buckets on the raw identifier" do
+        manager = manager_for([flag(rollout: rollout)])
+
+        expect(served(manager, inside)).to eq("rolled")
+        expect(served(manager, outside)).to eq("base")
+      end
+
+      it "matches the attribute rules as before" do
+        attribute_rule = listed("attribute", ["pro"]).tap { |rule| rule["criteria"][0]["selectorSubtype"] = "plan" }
+        manager = manager_for([flag(rules: [attribute_rule])])
+        context = Zenmanage::Context.new(
+          "user", identifier: "alice@example.com", attributes: [Zenmanage::Attribute.new("plan", ["pro"])]
+        )
+
+        expect(served(manager, context)).to eq("vip")
+      end
+    end
+
+    context "when the rules come from the cache" do
+      it "keeps the marker, so the digests are still matched" do
+        flags = [flag(rules: [listed("context", [digest("alice@example.com")])])]
+        manager_for(flags).single("plan") # fetches, and writes the file to the cache
+        cached = described_class.new(api_client: api_client, cache: memory_cache, rule_engine: engine, cache_ttl: 3600)
+        WebMock.reset!
+
+        expect(served(cached, alice)).to eq("vip")
+        expect(served(cached, bob)).to eq("base")
+        expect(WebMock).not_to have_requested(:get, "#{api_url}/v1/flag-json")
+      end
+
+      it "doesn't read a cached file of an earlier release, which lists raw identifiers" do
+        old = { "version" => "1", "flags" => [flag(rules: [listed("context", ["alice@example.com"])])] }
+        memory_cache.set("zenmanage_rules", old.to_json, 3600)
+        manager = manager_for([flag(rules: [listed("context", [digest("alice@example.com")])])])
+
+        expect(served(manager, alice)).to eq("vip")
+        expect(WebMock).to have_requested(:get, "#{api_url}/v1/flag-json")
+      end
+    end
+  end
+
   describe "loading rules from cache" do
     let(:memory_cache) { Zenmanage::Cache::MemoryCache.new }
 

@@ -211,7 +211,7 @@ RSpec.describe Zenmanage do
 
       Zenmanage::Client.new(config).flags.all
 
-      expect(cache.writes.map(&:first)).to contain_exactly(match(/\Azenmanage_rules_\h{16}\z/))
+      expect(cache.writes.map(&:first)).to contain_exactly(match(/\Azenmanage_rules_v2_\h{16}\z/))
     end
 
     it "must respond to get and set" do
