@@ -210,12 +210,15 @@ module Zenmanage
 
       wrapper = HashAccess.value(target, :value)
       return true if blank?(wrapper)
-      return false unless wrapper.is_a?(Hash)
 
-      inner = wrapper.fetch("value") { wrapper[:value] }
-      blank?(inner) || (inner.is_a?(Hash) && inner.values.all?(&:nil?))
+      wrapper.is_a?(Hash) && nothing_inside?(wrapper.fetch("value") { wrapper[:value] })
     end
     private_class_method :holds_nothing?
+
+    def self.nothing_inside?(inner)
+      blank?(inner) || (inner.is_a?(Hash) && inner.values.all?(&:nil?))
+    end
+    private_class_method :nothing_inside?
 
     def self.blank?(value)
       value.nil? || ((value.is_a?(Hash) || value.is_a?(Array)) && value.empty?)
