@@ -217,4 +217,143 @@ RSpec.describe Zenmanage::RuleStore do
     release << true
     expect(reloader.value).to eq(["second"])
   end
+
+  describe "hashed identifiers" do
+    let(:marker) { { "algorithm" => "sha256", "salt" => "0123456789abcdef0123456789abcdef" } }
+
+    def hashed_rules(*keys, marker: self.marker)
+      rules(*keys).merge("identifier_hash" => marker)
+    end
+
+    it "stores rules under a key of their own, so an older release never reads digests as identifiers" do
+      expect(described_class::CACHE_KEY).to eq("zenmanage_rules_v2")
+    end
+
+    it "keeps the marker with the flags" do
+      allow(api_client).to receive(:get_rules).and_return(hashed_rules("first"))
+
+      loaded = store.rules
+
+      expect(loaded.flags.keys).to eq(["first"])
+      expect(loaded.identifier_hash).to be_usable
+      expect(loaded.identifier_hash.salt).to eq(marker["salt"])
+    end
+
+    it "has no marker for rules that don't list digests" do
+      allow(api_client).to receive(:get_rules).and_return(rules("first"))
+
+      expect(store.rules.identifier_hash).to be_nil
+    end
+
+    it "writes the marker to the cache with the flags" do
+      allow(api_client).to receive(:get_rules).and_return(hashed_rules("first"))
+
+      store.flags
+
+      expect(JSON.parse(cache.get(described_class::CACHE_KEY))["identifier_hash"]).to eq(marker)
+    end
+
+    it "reads the marker back from a cached file, with the flags it belongs to" do
+      allow(api_client).to receive(:get_rules)
+      cache.set(described_class::CACHE_KEY, JSON.generate(hashed_rules("from-cache")), ttl)
+
+      loaded = store.rules
+
+      expect(loaded.flags.keys).to eq(["from-cache"])
+      expect(loaded.identifier_hash.salt).to eq(marker["salt"])
+      expect(api_client).not_to have_received(:get_rules)
+    end
+
+    it "reads what the store itself cached, through a second store on the same cache" do
+      allow(api_client).to receive(:get_rules).and_return(hashed_rules("first"))
+      store.flags
+      second = described_class.new(api_client: api_client, cache: cache, cache_ttl: ttl, logger: logger)
+
+      expect(second.rules.identifier_hash.salt).to eq(marker["salt"])
+      expect(api_client).to have_received(:get_rules).once
+    end
+
+    it "doesn't read a file cached under the key of an earlier release" do
+      allow(api_client).to receive(:get_rules).and_return(hashed_rules("from-api"))
+      cache.set("zenmanage_rules", JSON.generate(rules("from-old-key")), ttl)
+
+      expect(store.flags.keys).to eq(["from-api"])
+    end
+
+    it "replaces the marker when a reload has none, and the salt when it has another" do
+      other = marker.merge("salt" => "ffffffffffffffffffffffffffffffff")
+      allow(api_client).to receive(:get_rules)
+        .and_return(hashed_rules("a"), hashed_rules("b", marker: other), rules("c"))
+
+      expect(store.rules.identifier_hash.salt).to eq(marker["salt"])
+      advance(ttl + 1)
+      expect(store.rules.identifier_hash.salt).to eq(other["salt"])
+      advance(ttl + 1)
+      expect(store.rules.identifier_hash).to be_nil
+    end
+
+    it "gives a reader the flags and the marker of one file" do
+      other = marker.merge("salt" => "ffffffffffffffffffffffffffffffff")
+      allow(api_client).to receive(:get_rules).and_return(hashed_rules("first"))
+      before = store.rules
+      advance(ttl + 1)
+      allow(api_client).to receive(:get_rules).and_return(hashed_rules("second", marker: other))
+      after = store.rules
+
+      expect([before.flags.keys, before.identifier_hash.salt]).to eq([["first"], marker["salt"]])
+      expect([after.flags.keys, after.identifier_hash.salt]).to eq([["second"], other["salt"]])
+    end
+
+    it "keeps the marker of the rules in memory when a reload fails" do
+      allow(api_client).to receive(:get_rules).and_return(hashed_rules("first"))
+      store.flags
+      advance(ttl + 1)
+      allow(api_client).to receive(:get_rules).and_raise(Zenmanage::FetchRulesError, "down")
+
+      expect(store.rules.identifier_hash.salt).to eq(marker["salt"])
+      expect(store.rules.flags.keys).to eq(["first"])
+    end
+
+    it "keeps no marker when it has no rules at all" do
+      allow(api_client).to receive(:get_rules).and_raise(Zenmanage::FetchRulesError, "down")
+
+      expect(store.rules.flags).to be_empty
+      expect(store.rules.identifier_hash).to be_nil
+    end
+
+    [
+      ["an unknown algorithm", { "algorithm" => "sha512", "salt" => "abc" }],
+      ["no salt", { "algorithm" => "sha256" }],
+      ["a salt that isn't text", { "algorithm" => "sha256", "salt" => 12_345 }],
+      ["an empty salt", { "algorithm" => "sha256", "salt" => "" }],
+      ["a marker that isn't an object", "sha256"],
+    ].each do |description, unusable|
+      it "keeps the flags, and warns once, for #{description}" do
+        allow(api_client).to receive(:get_rules).and_return(hashed_rules("first", marker: unusable))
+
+        expect(store.rules.flags.keys).to eq(["first"])
+        expect(store.rules.identifier_hash).not_to be_usable
+        advance(ttl + 1)
+        store.rules
+        expect(logger).to have_received(:warn).with(/can't use the marker/).once
+      end
+    end
+
+    it "doesn't warn for a marker it can use, or for none" do
+      allow(api_client).to receive(:get_rules).and_return(hashed_rules("first"), rules("second"))
+
+      store.flags
+      advance(ttl + 1)
+      store.flags
+
+      expect(logger).not_to have_received(:warn)
+    end
+
+    it "reads a marker with Symbol keys" do
+      allow(api_client).to receive(:get_rules)
+        .and_return("version" => "1", "flags" => [], identifier_hash: { algorithm: "sha256", salt: "abc" })
+
+      expect(store.rules.identifier_hash).to be_usable
+    end
+  end
 end

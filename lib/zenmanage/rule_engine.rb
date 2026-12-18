@@ -16,6 +16,10 @@ module Zenmanage
   # The semantics follow the Zenmanage API's own rule evaluation: `equal`, `contains` and
   # the other single-value comparers use the rule's first value, and a negated comparer
   # matches a context that doesn't carry the attribute at all.
+  #
+  # A rules file can list the identifiers of its context and segment rules as digests. It says
+  # so with an {IdentifierHash}, and the engine then compares the digest of the context's
+  # identifier instead of the identifier.
   class RuleEngine
     # Each comparer as its positive operator and whether it negates the result.
     COMPARERS = {
@@ -32,7 +36,11 @@ module Zenmanage
 
     NUMERIC_OPERATORS = { gt: :>, gte: :>=, lt: :<, lte: :<= }.freeze
 
-    private_constant :COMPARERS, :NUMERIC_OPERATORS
+    # What a context or segment rule can ask of a file that lists digests: whether the context's
+    # digest is one of them. Any other comparer needs the identifier itself.
+    DIGEST_OPERATORS = %i[equal in].freeze
+
+    private_constant :COMPARERS, :NUMERIC_OPERATORS, :DIGEST_OPERATORS
 
     # Evaluate rules for a flag against the provided context.
     #
@@ -42,35 +50,55 @@ module Zenmanage
     #
     # @param flag [Flag]
     # @param context [Context]
+    # @param identifier_hash [IdentifierHash, nil] the marker of the rules file the flag came
+    #   from, when it lists identifiers as digests
     # @return [Hash, nil] the matched rule value hash, or `nil`
-    def evaluate(flag, context)
+    def evaluate(flag, context, identifier_hash = nil)
       rules = flag.rules.sort_by.with_index { |rule, index| [rule.position, index] }
 
-      rules.find { |rule| matches?(rule.criteria, context) }&.value&.value
+      rules.find { |rule| matches?(rule.criteria, context, identifier_hash) }&.value&.value
     end
 
     private
 
-    def matches?(condition, context)
+    def matches?(condition, context, identifier_hash)
       operator, negated = COMPARERS[condition.comparer.to_s.downcase.delete("_\\- ")]
       # A comparer this release doesn't know never matches, negated or not.
       return false unless operator
 
       case condition.selector
-      when "context", "segment" then identifier_matches?(condition, context, operator, negated)
+      when "context", "segment" then identifier_matches?(condition, context, operator, negated, identifier_hash)
       when "attribute" then attribute_matches?(condition, context, operator, negated)
       else false
       end
     end
 
-    def identifier_matches?(condition, context, operator, negated)
-      # `isnull` and `notnull` only mean something for an attribute.
+    def identifier_matches?(condition, context, operator, negated, identifier_hash)
+      # `isnull` and `notnull` only mean something for an attribute. Without an identifier there
+      # is nothing to compare, hashed or not, so not even a negated rule matches.
       return false if operator == :null || context.identifier.to_s.empty? || unreadable_segment?(condition)
+
+      identifier = comparable_identifier(context, operator, identifier_hash)
+      return false if identifier.nil?
+
       # An empty segment has no members, so everyone is outside it. An empty context
       # rule names nobody to compare with.
       return negated && condition.selector == "segment" if condition.values.empty?
 
-      listed?(candidates(condition, operator), context, operator) != negated
+      listed?(candidates(condition, operator), context, identifier, operator) != negated
+    end
+
+    # The identifier to look for in the rule's values: the context's own, or its digest when the
+    # file lists digests. `nil` when the rule can't be answered, so it matches nothing, negated
+    # or not: the file's marker is one this release can't use, or the comparer needs the
+    # identifier itself.
+    def comparable_identifier(context, operator, identifier_hash)
+      identifier = context.identifier
+      return identifier if identifier_hash.nil?
+      return nil unless identifier_hash.usable? && DIGEST_OPERATORS.include?(operator)
+
+      # Only text is hashed. Anything else is left as it is, so it can't equal a digest.
+      identifier.is_a?(String) ? identifier_hash.digest(identifier) : identifier
     end
 
     # A missing or unreadable member list isn't an empty segment: nothing matches it,
@@ -86,9 +114,9 @@ module Zenmanage
       condition.values.first(1)
     end
 
-    def listed?(values, context, operator)
+    def listed?(values, context, identifier, operator)
       values.any? do |value|
-        applies_to?(value, context) && satisfies?(operator, context.identifier, [value.identifier])
+        applies_to?(value, context) && satisfies?(operator, identifier, [value.identifier])
       end
     end
 

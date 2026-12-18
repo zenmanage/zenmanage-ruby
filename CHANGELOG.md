@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- The SDK matches hashed identifiers. A rules file can list the identifiers of its context and segment rules as
+  digests instead of raw identifiers, and says so in an `identifier_hash` field. The SDK then hashes the context's
+  identifier the same way (SHA-256 of the file's salt, a `:`, and the identifier, as lowercase hex) and compares the
+  digests, so `equal`, `notequal`, `in` and `notin` rules on contexts and segments give the same answers as before.
+  Percentage rollouts still bucket on the raw identifier. A file without the field is read as it always was. There is
+  nothing to configure.
+- A file with an `identifier_hash` field this release can't use, such as an unknown algorithm or no salt, makes no
+  context or segment rule match, `notequal` and `notin` included, and logs one warning. Attribute rules, rollouts and
+  flag values keep working.
+
+### Changed
+
+- The rules are cached under a new key, `zenmanage_rules_v2`, and the cache entry keeps the `identifier_hash` field with
+  the flags. Rules cached by an earlier release aren't read, so the first load after the upgrade fetches them again.
+  A release that doesn't know about hashed identifiers never reads a file that lists digests.
+
 ### Fixed
 
 - A flag whose value the SDK can't read, such as a string flag whose value is `{"duration": "PT5S"}` or a json flag whose value is a bare scalar, is now treated as

@@ -44,7 +44,8 @@ module Zenmanage
     #
     # @return [Array<Flag>]
     def all
-      evaluated = @store.flags.transform_values { |flag| evaluate_flag(flag) }.compact
+      rules = @store.rules
+      evaluated = rules.flags.transform_values { |flag| evaluate_flag(flag, rules.identifier_hash) }.compact
       fallbacks = @defaults.all.reject { |key, value| evaluated.key?(key) || value.nil? }
 
       evaluated.values + fallbacks.map { |key, value| create_flag_from_default(key, value) }
@@ -65,8 +66,9 @@ module Zenmanage
     # @raise [EvaluationError] if the flag is not found and no default is set
     def single(key, default = nil)
       key = key.to_s
-      stored = @store.flags[key]
-      flag = stored && evaluate_flag(stored)
+      rules = @store.rules
+      stored = rules.flags[key]
+      flag = stored && evaluate_flag(stored, rules.identifier_hash)
       # The default the caller would have fallen back to is recorded on every usage
       # report, not only on the fallback paths.
       fallback = default.nil? ? @defaults.get(key) : default
@@ -129,8 +131,8 @@ module Zenmanage
     # served that value.
     #
     # @return [Flag, nil]
-    def evaluate_flag(flag)
-      evaluated = select_flag(flag)
+    def evaluate_flag(flag, identifier_hash)
+      evaluated = select_flag(flag, identifier_hash)
       return nil if evaluated.nil?
       return evaluated if evaluated.readable_value?
 
@@ -140,18 +142,26 @@ module Zenmanage
 
     # @return [Flag, nil] `nil` for a flag whose only published value is in its rollout, for a
     #   context outside it
-    def select_flag(flag)
+    def select_flag(flag, identifier_hash)
       target, rules = rollout_selection(flag)
       return nil if target.nil?
 
       # Evaluate rules against a temporary flag carrying the selected target/rules
-      matched_value = @rule_engine.evaluate(flag_with(flag, target, rules), @context)
+      matched_value = match_rules(flag_with(flag, target, rules), identifier_hash)
       return flag_with(flag, target_valued(target, matched_value), rules) if matched_value
 
       # Return flag with selected target (rollout or original)
       return flag if target.equal?(flag.target)
 
       flag_with(flag, target, rules)
+    end
+
+    # The marker only goes to the engine when the file has one, so an engine written before
+    # hashed identifiers keeps working with a file that lists raw ones.
+    def match_rules(flag, identifier_hash)
+      return @rule_engine.evaluate(flag, @context) if identifier_hash.nil?
+
+      @rule_engine.evaluate(flag, @context, identifier_hash)
     end
 
     # The target/rules pair to evaluate: the rollout's when the context falls

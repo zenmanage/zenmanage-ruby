@@ -446,6 +446,136 @@ RSpec.describe Zenmanage::RuleEngine do
     end
   end
 
+  # A file that lists the identifiers of its context and segment rules as digests. The engine
+  # compares the digest of the context's identifier.
+  describe "with hashed identifiers" do
+    let(:salt)  { "0123456789abcdef0123456789abcdef" }
+    let(:hash)  { Zenmanage::IdentifierHash.new("sha256", salt) }
+    let(:alice) { Zenmanage::Context.new("user", identifier: "alice@example.com") }
+    let(:bob)   { Zenmanage::Context.new("user", identifier: "bob@example.com") }
+
+    def digest(identifier)
+      hash.digest(identifier)
+    end
+
+    def served(rules, context, marker = hash)
+      engine.evaluate(flag_with_rules(rules), context, marker)
+    end
+
+    def matches?(context, marker: hash, comparer: "in", selector: "context", values: nil, type: "user")
+      values ||= [digest("alice@example.com")]
+      rule = typed_rule_hash(selector: selector, comparer: comparer, values: values.map { |value| [value, type] })
+
+      !served([rule], context, marker).nil?
+    end
+
+    %w[context segment].each do |selector|
+      describe "the #{selector} selector" do
+        %w[in equal].each do |comparer|
+          it "matches '#{comparer}' for the digest of the context's identifier" do
+            expect(matches?(alice, selector: selector, comparer: comparer)).to be(true)
+            expect(matches?(bob, selector: selector, comparer: comparer)).to be(false)
+          end
+        end
+
+        %w[notin notequal].each do |comparer|
+          it "answers '#{comparer}' from the digest" do
+            expect(matches?(alice, selector: selector, comparer: comparer)).to be(false)
+            expect(matches?(bob, selector: selector, comparer: comparer)).to be(true)
+          end
+        end
+
+        it "doesn't match the raw identifier when the file lists digests" do
+          expect(matches?(alice, selector: selector, values: ["alice@example.com"])).to be(false)
+        end
+
+        it "still matches the raw identifier when the file has no marker" do
+          expect(matches?(alice, selector: selector, marker: nil, values: ["alice@example.com"])).to be(true)
+          expect(matches?(alice, selector: selector, marker: nil)).to be(false)
+        end
+
+        it "keeps matching exactly: no trimming, case folding or normalization" do
+          [" alice@example.com", "alice@example.com ", "Alice@example.com"].each do |other|
+            expect(matches?(Zenmanage::Context.new("user", identifier: other), selector: selector)).to be(false)
+          end
+        end
+
+        it "still filters entries by their context type" do
+          expect(matches?(alice, selector: selector, type: "organization")).to be(false)
+          expect(matches?(alice, selector: selector, comparer: "notin", type: "organization")).to be(true)
+        end
+
+        it "matches an entry with no type for a context of any type" do
+          rule = typed_rule_hash(selector: selector, comparer: "in", values: [[digest("alice@example.com"), nil]])
+          team = Zenmanage::Context.new("team", identifier: "alice@example.com")
+
+          expect(served([rule], team)).to eq("boolean" => true)
+        end
+
+        it "never hashes, or matches, a missing or empty identifier, even negated" do
+          [nil, ""].each do |identifier|
+            context = Zenmanage::Context.new("user", identifier: identifier)
+
+            %w[in equal notin notequal].each do |comparer|
+              expect(matches?(context, selector: selector, comparer: comparer, values: [digest("")])).to be(false)
+            end
+          end
+        end
+
+        it "leaves an identifier that isn't text as it is, so it can't equal a digest" do
+          numeric = Zenmanage::Context.new("user", identifier: 123)
+
+          expect(matches?(numeric, selector: selector, values: [digest("123")])).to be(false)
+          expect(matches?(numeric, selector: selector, comparer: "notin", values: [digest("123")])).to be(true)
+        end
+
+        it "answers a comparer that needs the identifier itself with no match, negated or not" do
+          %w[contains notcontains startswith notstartswith endswith notendswith regex notregex gt lt].each do |comparer|
+            expect(matches?(alice, selector: selector, comparer: comparer, values: [digest("alice@example.com")]))
+              .to be(false)
+          end
+        end
+
+        [
+          ["an unknown algorithm", Zenmanage::IdentifierHash.new("sha512", "0123456789abcdef0123456789abcdef")],
+          ["no salt", Zenmanage::IdentifierHash.new("sha256", "")],
+          ["a marker that isn't an object", Zenmanage::IdentifierHash.from_marker("sha256")],
+        ].each do |description, unusable|
+          it "matches nothing, even negated, with #{description}" do
+            %w[in equal notin notequal].each do |comparer|
+              expect(matches?(alice, selector: selector, comparer: comparer, marker: unusable)).to be(false)
+              expect(matches?(bob, selector: selector, comparer: comparer, marker: unusable)).to be(false)
+            end
+          end
+
+          it "matches nothing, not even an empty #{selector} list, with #{description}" do
+            expect(matches?(alice, selector: selector, comparer: "notin", marker: unusable, values: [])).to be(false)
+          end
+        end
+      end
+    end
+
+    it "matches every member of a segment, as it does for raw identifiers" do
+      members = [digest("bob@example.com"), digest("alice@example.com")]
+
+      expect(matches?(alice, selector: "segment", comparer: "equal", values: members)).to be(true)
+    end
+
+    it "puts everyone outside an empty segment, as it does for raw identifiers" do
+      expect(matches?(alice, selector: "segment", comparer: "notin", values: [])).to be(true)
+      expect(matches?(alice, selector: "segment", comparer: "in", values: [])).to be(false)
+    end
+
+    it "leaves attribute rules on their raw values" do
+      rule = rule_hash(position: 1, selector: "attribute", selector_subtype: "plan", comparer: "equal", values: ["pro"])
+      context = Zenmanage::Context.new("user", identifier: "alice@example.com",
+                                               attributes: [Zenmanage::Attribute.new("plan", ["pro"])])
+
+      expect(served([rule], context)).to eq("boolean" => true)
+      expect(served([rule], context, Zenmanage::IdentifierHash.new("sha512", "x"))).to eq("boolean" => true)
+    end
+  end
+
   describe "rules that share a position" do
     it "keeps the order they arrived in" do
       context = Zenmanage::Context.new("user", identifier: "u-1")

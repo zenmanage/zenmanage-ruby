@@ -221,6 +221,10 @@ Zenmanage::Context.from_hash(
 
 `with_context` returns a new manager. The one you called it on doesn't change.
 
+Zenmanage can list the identifiers of context and segment rules in your rules as hashes, so the file doesn't hold the
+raw emails or user IDs you target. The SDK hashes the identifier of your context the same way before it compares, so
+there is nothing to configure and your rules give the same answers. Rollouts still use the raw identifier.
+
 ## Percentage rollouts
 
 Start a rollout in Zenmanage. The SDK puts each context in or out of it by its identifier, so the same user gets the
