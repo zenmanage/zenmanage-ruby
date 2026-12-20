@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-20
+
 ### Added
 
 - The SDK matches hashed identifiers. A rules file can list the identifiers of its context and segment rules as
@@ -24,6 +26,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The rules are cached under a new key, `zenmanage_rules_v2`, and the cache entry keeps the `identifier_hash` field with
   the flags. Rules cached by an earlier release aren't read, so the first load after the upgrade fetches them again.
   A release that doesn't know about hashed identifiers never reads a file that lists digests.
+- Updated the development dependencies `webmock` (4.0.0 to 5.1.0) and `yard` (0.9.46 to 0.9.47), the locked `rexml` (3.4.5 to 3.4.8) and `bigdecimal` (4.1.3 to 4.1.4), and the `ruby/setup-ruby` action (1.346.0 to 1.349.0) that CI and publishing use. The gem's own dependencies and what you install don't change.
 
 ### Fixed
 
