@@ -173,7 +173,7 @@ flags.single("theme-config").as_json          # JSON flags: a Hash or an Array
 flags.all.each { |flag| puts "#{flag.key}: #{flag.value}" }
 ```
 
-`single` reports the flag's usage; `all` doesn't.
+`single` reports the flag's usage. A flag from `all` reports it the first time you read its value.
 
 ### Value types and coercion
 
@@ -298,13 +298,15 @@ To handle the request yourself, `Zenmanage::Webhook.verify_signature(body, signa
 `single` tells Zenmanage a flag was used, with the context and the default you passed, so you can see which flags are
 live and which are dead code. Reports are sent in the background and never raise.
 
+`all` reports nothing itself. Each flag it returns reports once, the first time you read its value with `value`,
+`enabled?` or one of the `as_` methods. Reading a key or a type, or calling `to_h`, reports nothing.
+
 A report that's still being sent when the process ends is lost, and `single` doesn't hand its report back for you to
 wait on. A short script can send one more, with the same context, and wait for that one:
 `client.flags.report_usage("new-checkout", context)&.join`. The first report can still be lost, and if both arrive
 the flag counts as used twice.
 
-Turn it off with `with_usage_reporting(false)` (or `config.enable_usage_reporting = false`). To report usage yourself,
-for example after reading a flag from `all`:
+Turn it off with `with_usage_reporting(false)` (or `config.enable_usage_reporting = false`). To report usage yourself:
 
 ```ruby
 client.flags.report_usage("new-checkout", context)

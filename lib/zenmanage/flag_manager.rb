@@ -40,7 +40,8 @@ module Zenmanage
     # A flag whose value for this context is one the SDK can't read is left out, like a
     # missing flag, so its default (if there is one) is listed instead.
     #
-    # Does not report usage.
+    # Reports no usage. Each flag reports it once, when its value is first read, with the
+    # context and the default of this call.
     #
     # @return [Array<Flag>]
     def all
@@ -48,7 +49,9 @@ module Zenmanage
       evaluated = rules.flags.transform_values { |flag| evaluate_flag(flag, rules.identifier_hash) }.compact
       fallbacks = @defaults.all.reject { |key, value| evaluated.key?(key) || value.nil? }
 
-      evaluated.values + fallbacks.map { |key, value| create_flag_from_default(key, value) }
+      flags = evaluated.values + fallbacks.map { |key, value| create_flag_from_default(key, value) }
+      context = copy_of_context(usage_context)
+      flags.map { |flag| reporting_when_read(flag, context) }
     end
 
     # Return a single flag by key, evaluated against the current context, and report
@@ -119,6 +122,34 @@ module Zenmanage
     attr_writer :context, :defaults
 
     private
+
+    # A copy of the flag, as it can be the stored one, which every call returns.
+    def reporting_when_read(flag, context)
+      default = copy_of_default(@defaults.get(flag.key))
+
+      flag.reporting_when_read do
+        report_usage(flag.key, context, default)
+      rescue StandardError => e
+        # A read must not fail because of its report.
+        @logger.debug("Failed to report usage for flag '#{flag.key}': #{e.message}")
+      end
+    end
+
+    # The app can change its context and its defaults before it reads a flag.
+    def copy_of_context(context)
+      return if context.nil?
+
+      attributes = context.attributes.map { |attribute| Attribute.new(attribute.key, attribute.values.map(&:dup)) }
+      Context.new(context.type, name: context.name, identifier: context.identifier, attributes: attributes)
+    end
+
+    def copy_of_default(value)
+      case value
+      when Hash  then value.transform_values { |inner| copy_of_default(inner) }
+      when Array then value.map { |inner| copy_of_default(inner) }
+      else            value.dup
+      end
+    end
 
     def not_found_message(key)
       error = @store.last_error
