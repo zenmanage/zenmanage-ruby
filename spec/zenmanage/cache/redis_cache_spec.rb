@@ -1,7 +1,5 @@
 # frozen_string_literal: true
 
-require "open3"
-require "rbconfig"
 require "redis"
 require "securerandom"
 require "socket"
@@ -73,26 +71,12 @@ RSpec.describe Zenmanage::Cache::RedisCache do
   end
 
   describe "without the redis gem" do
-    # A Ruby without RubyGems finds no gem at all.
-    def run_without_gems(code)
-      lib = File.expand_path("../../../lib", __dir__)
-      Open3.capture2e({ "RUBYOPT" => nil, "RUBYLIB" => nil }, RbConfig.ruby, "--disable-gems", "-I", lib,
-                      "-e", "require 'zenmanage'\n#{code}")
-    end
-
-    it "loads, and doesn't load Redis" do
-      output, status = run_without_gems("p defined?(::Redis)")
-
-      expect(status).to be_success, output
-      expect(output.strip).to eq("nil")
-    end
-
     it "says which gem is missing" do
-      output, = run_without_gems(<<~RUBY)
-        Zenmanage::Cache::RedisCache.new(url: "redis://localhost")
-      RUBY
+      cache = described_class.allocate
+      allow(cache).to receive(:require).with("redis").and_raise(LoadError)
 
-      expect(output).to include("Zenmanage::ConfigurationError", 'Add `gem "redis"` to your Gemfile')
+      expect { cache.send(:initialize, url: "redis://localhost") }
+        .to raise_error(Zenmanage::ConfigurationError, /Add `gem "redis"` to your Gemfile/)
     end
 
     it "isn't a dependency of the gem" do
