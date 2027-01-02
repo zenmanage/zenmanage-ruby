@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- A flag from `all` reports usage the first time its value is read, with the context and default from when `all` was
+  called. Before, flags read through `all` were never reported. Calling `all` still reports nothing, and neither does
+  `to_h`. Code that reads the value of every flag marks every flag as used, and `render json: flag` reads it. If you
+  call `report_usage` after reading a flag from `all`, remove that call, or the flag counts as used twice. (ZEN-1077)
+
 ## [1.3.0] - 2026-12-20
 
 ### Added

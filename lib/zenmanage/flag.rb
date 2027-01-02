@@ -5,6 +5,9 @@ module Zenmanage
   #
   # Instances are returned by {FlagManager#single} and {FlagManager#all}.
   #
+  # A flag from {FlagManager#all} reports its usage the first time its value is read, with {#value},
+  # {#enabled?} or one of the +as_+ methods. Nothing else reports: not its attributes, and not {#to_h}.
+  #
   # @example Boolean flag
   #   flag = client.flags.single("dark-mode")
   #   if flag.enabled?
@@ -47,6 +50,14 @@ module Zenmanage
       @rollout = rollout
     end
 
+    # A copy of this flag that sends a report when its value is first read.
+    #
+    # @api private
+    # @return [Flag]
+    def reporting_when_read(&send_report)
+      dup.tap { |copy| copy.usage_report = UsageReport.new(&send_report) }
+    end
+
     # Whether the flag holds a value of its own type to serve. A value that wraps
     # something else, such as a string flag whose value is `{"duration" => "PT5S"}`,
     # is not readable, and neither is a json value that isn't an object or an array,
@@ -71,6 +82,7 @@ module Zenmanage
     #
     # @return [Boolean]
     def enabled?
+      mark_read
       @type == "boolean" && as_bool
     end
 
@@ -82,6 +94,7 @@ module Zenmanage
     #
     # @return [Boolean]
     def as_bool
+      mark_read
       raw = @target.value.value
       return truthy?(raw) unless raw.is_a?(Hash)
       return !!raw["boolean"] if raw.key?("boolean")
@@ -94,6 +107,7 @@ module Zenmanage
     #
     # @return [String]
     def as_string
+      mark_read
       raw = @target.value.value
       return raw.to_s unless raw.is_a?(Hash)
       return raw["string"].to_s if raw.key?("string")
@@ -106,6 +120,7 @@ module Zenmanage
     #
     # @return [Numeric]
     def as_number
+      mark_read
       raw = @target.value.value
       return to_number(raw) unless raw.is_a?(Hash)
       return to_number(raw["number"]) if raw.key?("number")
@@ -126,6 +141,7 @@ module Zenmanage
     def as_json(*serializer_options)
       return to_h unless serializer_options.empty?
 
+      mark_read
       raw = @target.value.value
       return {} unless raw.is_a?(Hash)
 
@@ -139,6 +155,7 @@ module Zenmanage
     #
     # @return [Object]
     def value
+      mark_read
       raw = @target.value.value
       return raw unless raw.is_a?(Hash)
 
@@ -239,7 +256,15 @@ module Zenmanage
       h
     end
 
+    protected
+
+    attr_writer :usage_report
+
     private
+
+    def mark_read
+      @usage_report&.send_once
+    end
 
     # Whether a value Hash is one of the wrappers this release knows.
     #
