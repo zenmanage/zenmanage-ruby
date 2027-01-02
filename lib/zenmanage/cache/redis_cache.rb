@@ -94,7 +94,7 @@ module Zenmanage
         begin
           yield @redis, "#{@key_prefix}#{key}"
         rescue StandardError => e
-          if !retried && dropped?(e)
+          if !retried && command != "set" && dropped?(e)
             retried = true
             retry
           end
@@ -104,6 +104,9 @@ module Zenmanage
 
       # Whether Redis closed the connection since the last call, as it does with an idle one. That
       # shows at once, so a second try costs no wait. A client from the app does its own retries.
+      #
+      # A `set` isn't tried again: Redis may have done the first one, and another process may have
+      # saved newer rules since. The SDK reads the cache right before it saves, which reconnects.
       def dropped?(error)
         return false unless @own_client && error.is_a?(::Redis::ConnectionError)
 

@@ -86,6 +86,30 @@ RSpec.describe Zenmanage::Cache::RedisCache do
     end
   end
 
+  describe "with a client that isn't from the redis gem" do
+    let(:client) { double("client", get: "value", set: "OK", del: 1) }
+
+    before { hide_const("Redis") }
+
+    it "uses it without the gem" do
+      cache = described_class.new(redis: client, key_prefix: "app:")
+      cache.set("key", "value", 60)
+
+      expect(cache.get("key")).to eq("value")
+      cache.clear
+      expect(client).to have_received(:set).with("app:key", "value", ex: 60)
+      expect(client).to have_received(:del).with("app:key")
+    end
+
+    it "raises its errors as cache errors, and leaves trying again to it" do
+      allow(client).to receive(:get).and_raise(IOError, "closed")
+
+      expect { described_class.new(redis: client).get("key") }
+        .to raise_error(Zenmanage::CacheError, "Redis get failed: closed")
+      expect(client).to have_received(:get).once
+    end
+  end
+
   describe "when Redis can't be reached" do
     it "raises a cache error that doesn't show the password" do
       cache = described_class.new(url: "redis://:hunter2@127.0.0.1:#{closed_port}/0")
@@ -153,6 +177,11 @@ RSpec.describe Zenmanage::Cache::RedisCache do
       def new_cache(**options)
         options = { url: redis_url } unless options.key?(:redis)
         described_class.new(key_prefix: prefix, **options).tap { |cache| caches << cache }
+      end
+
+      def drop_connection(cache)
+        id = cache.instance_variable_get(:@redis).call("CLIENT", "ID")
+        redis.call("CLIENT", "KILL", "ID", id)
       end
 
       def entry_name(token)
@@ -239,10 +268,21 @@ RSpec.describe Zenmanage::Cache::RedisCache do
       it "connects again when Redis closed an idle connection" do
         cache = new_cache
         cache.set("key", "value", 60)
-        id = cache.instance_variable_get(:@redis).call("CLIENT", "ID")
-        redis.call("CLIENT", "KILL", "ID", id)
-
+        drop_connection(cache)
         expect(cache.get("key")).to eq("value")
+
+        drop_connection(cache)
+        cache.delete("key")
+        expect(cache.get("key")).to be_nil
+      end
+
+      it "doesn't repeat a write that Redis may have done" do
+        cache = new_cache
+        cache.get("key")
+        drop_connection(cache)
+
+        expect { cache.set("key", "value", 60) }.to raise_error(Zenmanage::CacheError)
+        expect(cache.get("key")).to be_nil
       end
 
       it "raises what Redis refuses" do
