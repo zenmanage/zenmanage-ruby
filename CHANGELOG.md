@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] - 2027-01-02
+
 ### Added
 
 - `Zenmanage::Cache::RedisCache` keeps the rules in Redis, so processes on several servers share them. Pass it a `url` or
@@ -23,6 +25,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The cache keeps the rules for 30 days past `cache_ttl`, for an app that restarts while the API is down. If you wrote
   your own cache, `set` now gets that longer time as its `ttl`. The cache key is the same, and 1.3.0 can read the entry
   after a downgrade. (ZEN-2781)
+- Updated the development dependency `webmock` (5.1.0 to 6.0.0) and the locked `hashdiff` (1.3.0 to 2.0.1) and
+  `rexml` (3.4.8 to 3.5.3). The gem's own dependencies and what you install don't change.
 
 ### Fixed
 
