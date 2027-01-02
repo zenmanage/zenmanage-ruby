@@ -184,6 +184,182 @@ RSpec.describe Zenmanage::RuleStore do
     end
   end
 
+  describe "saved rules and the clock" do
+    let(:ttl) { 3600 }
+
+    # Moves both clocks of the process, as real time does. move_wall_clock moves only one.
+    def pass(seconds)
+      advance(seconds)
+      move_wall_clock(seconds)
+    end
+
+    def move_wall_clock(seconds)
+      @wall = (@wall || Time.now) + seconds
+      allow(Time).to receive(:now) { @wall }
+    end
+
+    def down
+      allow(api_client).to receive(:get_rules).and_raise(Zenmanage::FetchRulesError, "down")
+    end
+
+    def answer(key)
+      allow(api_client).to receive(:get_rules).and_return(rules(key))
+    end
+
+    def new_store
+      described_class.new(api_client: api_client, cache: cache, cache_ttl: ttl, logger: logger)
+    end
+
+    def save(key, asked_at:)
+      entry = rules(key).merge(
+        described_class::ASKED_AT_FIELD => asked_at.to_f, described_class::EXPIRES_AT_FIELD => asked_at.to_f + ttl,
+      )
+      cache.set(described_class::CACHE_KEY, JSON.generate(entry), ttl)
+    end
+
+    def saved_key
+      JSON.parse(cache.get(described_class::CACHE_KEY))["flags"].first["key"]
+    end
+
+    it "asks the API again after a failed refresh, though the cache is still good (ZEN-2780)" do
+      answer("old")
+      store.flags
+      down
+      expect { store.refresh! }.to raise_error(Zenmanage::FetchRulesError)
+
+      pass(described_class::RELOAD_RETRY_SECONDS + 1)
+      expect(store.flags.keys).to eq(["old"])
+      expect(store.last_error.message).to eq("down")
+
+      answer("new")
+      pass(described_class::RELOAD_RETRY_SECONDS + 1)
+      expect(store.flags.keys).to eq(["new"])
+      expect(store.last_error).to be_nil
+    end
+
+    it "asks the API after a failed refresh, though another process saved newer rules before it" do
+      answer("old")
+      store.flags
+      pass(10)
+      save("from-before-the-refresh", asked_at: Time.now)
+      pass(10)
+      down
+      expect { store.refresh! }.to raise_error(Zenmanage::FetchRulesError)
+
+      answer("new")
+      pass(described_class::RELOAD_RETRY_SECONDS + 1)
+      expect(store.flags.keys).to eq(["new"])
+    end
+
+    it "serves the saved rules when a refresh fails and there are none in memory" do
+      answer("saved")
+      new_store.flags
+      down
+
+      expect { store.refresh! }.to raise_error(Zenmanage::FetchRulesError)
+      expect(store.flags.keys).to eq(["saved"])
+    end
+
+    it "serves saved rules past their TTL after a restart while the API is down (ZEN-2781)" do
+      answer("saved")
+      store.flags
+      down
+      pass(ttl * 24)
+      restarted = new_store
+
+      expect(restarted.flags.keys).to eq(["saved"])
+      expect(restarted.last_error.message).to eq("down")
+
+      answer("new")
+      pass(described_class::RELOAD_RETRY_SECONDS + 1)
+      expect(restarted.flags.keys).to eq(["new"])
+    end
+
+    it "asks the API first for saved rules past their TTL" do
+      answer("saved")
+      store.flags
+      pass(ttl + 1)
+      answer("new")
+
+      expect(new_store.flags.keys).to eq(["new"])
+    end
+
+    it "drops saved rules 30 days past their TTL" do
+      answer("saved")
+      store.flags
+      down
+      pass(ttl + described_class::KEEP_EXPIRED_SECONDS + 1)
+
+      expect(new_store.flags).to be_empty
+    end
+
+    it "leaves an entry that release 1.3.0 doesn't take for fresh once the TTL has passed" do
+      answer("saved")
+      asked_at = Time.now.to_f
+      store.flags
+
+      expires_at = JSON.parse(cache.get(described_class::CACHE_KEY))[described_class::EXPIRES_AT_FIELD]
+      expect(expires_at).to be_within(5).of(asked_at + ttl)
+    end
+
+    it "reads an entry that release 1.3.0 saved" do
+      allow(api_client).to receive(:get_rules)
+      entry = rules("saved").merge(described_class::EXPIRES_AT_FIELD => Time.now.to_f + 10)
+      cache.set(described_class::CACHE_KEY, JSON.generate(entry), ttl)
+
+      expect(store.flags.keys).to eq(["saved"])
+      expect(api_client).not_to have_received(:get_rules)
+    end
+
+    %i[flags refresh!].each do |load|
+      it "doesn't put older rules back over ones saved during a slow #{load} (ZEN-2785)" do
+        allow(api_client).to receive(:get_rules) do
+          save("newer", asked_at: Time.now + 5)
+          move_wall_clock(10)
+          rules("older")
+        end
+
+        store.public_send(load)
+
+        expect(saved_key).to eq("newer")
+        expect(store.flags.keys).to eq(["newer"])
+      end
+    end
+
+    it "replaces saved rules from a clock that was ahead" do
+      save("future", asked_at: Time.now + 86_400)
+      answer("new")
+
+      expect(store.flags.keys).to eq(["new"])
+      expect(saved_key).to eq("new")
+    end
+
+    context "when the clock was set back and saving failed (ZEN-2792)" do
+      before do
+        answer("replaced")
+        store.flags
+        move_wall_clock(-ttl + 60)
+        answer("newest")
+        allow(cache).to receive(:set).and_raise(Zenmanage::CacheError, "disk full")
+        store.refresh!
+        pass(ttl + 1)
+      end
+
+      it "asks the API when the rules are due, and doesn't use the saved ones" do
+        answer("later")
+
+        expect(saved_key).to eq("replaced")
+        expect(store.flags.keys).to eq(["later"])
+      end
+
+      it "keeps the rules it has when that load fails" do
+        down
+
+        expect(store.flags.keys).to eq(["newest"])
+      end
+    end
+  end
+
   it "makes one request when many threads ask at once" do
     calls = Queue.new
     allow(api_client).to receive(:get_rules) do

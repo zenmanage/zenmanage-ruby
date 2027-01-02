@@ -13,6 +13,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   called. Before, flags read through `all` were never reported. Calling `all` still reports nothing, and neither does
   `to_h`. Code that reads the value of every flag marks every flag as used, and `render json: flag` reads it. If you
   call `report_usage` after reading a flag from `all`, remove that call, or the flag counts as used twice. (ZEN-1077)
+- The cache keeps the rules for 30 days past `cache_ttl`, for an app that restarts while the API is down. If you wrote
+  your own cache, `set` now gets that longer time as its `ttl`. The cache key is the same, and 1.3.0 can read the entry
+  after a downgrade. (ZEN-2781)
+
+### Fixed
+
+- After `refresh_rules` fails, the next load asks the API. Before, it found the old rules in the cache and used them for
+  up to another `cache_ttl`, as if the load had worked. (ZEN-2780)
+- An app that restarts while the API is down uses its saved rules, also when they are older than `cache_ttl`. Before, it
+  served your defaults. This needs a cache that outlives the process, such as `filesystem`. (ZEN-2781)
+- A slow load no longer puts older rules back over newer ones that another process saved in the same cache. (ZEN-2785)
+- Old saved rules no longer replace newer ones in memory when the clock was set back and saving the rules failed.
+  (ZEN-2792)
 
 ## [1.3.0] - 2026-12-20
 
