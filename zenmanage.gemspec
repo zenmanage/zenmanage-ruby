@@ -48,10 +48,12 @@ Gem::Specification.new do |spec|
   # and stdlib Zlib for CRC32 bucketing.
 
   # Development dependencies. actionpack and railties are only for the Rails
-  # integration specs; the gem itself doesn't depend on Rails.
+  # integration specs, and redis is for the Redis cache specs; the gem itself doesn't
+  # depend on Rails or on redis.
   spec.add_development_dependency "actionpack",   ">= 7.2"
   spec.add_development_dependency "railties",     ">= 7.2"
   spec.add_development_dependency "rake",         "~> 13.0"
+  spec.add_development_dependency "redis",        "~> 5.0"
   spec.add_development_dependency "rspec",        "~> 3.0"
   spec.add_development_dependency "rubocop",      "~> 1.0"
   spec.add_development_dependency "rubocop-rspec", "~> 3.10"

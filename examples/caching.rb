@@ -2,7 +2,8 @@
 
 # examples/caching.rb
 #
-# Shows the three caching backends: memory, filesystem, and null.
+# Shows the caching backends: memory, filesystem, null, and Redis (when REDIS_URL is set
+# and the redis gem is installed).
 #
 # Usage:
 #   ZENMANAGE_ENVIRONMENT_TOKEN=srv_... ruby examples/caching.rb
@@ -56,3 +57,18 @@ null_config = Zenmanage::ConfigBuilder.create
 null_client = Zenmanage::Client.new(null_config)
 puts "Flag: #{null_client.flags.single("dark-mode", false).enabled?}"
 puts "With a null cache and a TTL of 0, every check fetches the rules"
+
+# ── Redis cache ───────────────────────────────────────────────────────────────
+if ENV["REDIS_URL"]
+  puts "\n=== Redis Cache ==="
+  redis_cache = Zenmanage::Cache::RedisCache.new(url: ENV.fetch("REDIS_URL"))
+  redis_config = Zenmanage::ConfigBuilder.create
+                                         .with_environment_token(token)
+                                         .with_cache(redis_cache)
+                                         .with_cache_ttl(3600)
+                                         .build
+
+  redis_client = Zenmanage::Client.new(redis_config)
+  puts "Flag: #{redis_client.flags.single("dark-mode", false).enabled?}"
+  puts "Every process that uses this Redis and environment shares the rules"
+end

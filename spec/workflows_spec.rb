@@ -20,6 +20,19 @@ RSpec.describe "GitHub workflows" do
     end
   end
 
+  describe "the jobs that run the specs" do
+    it "have a Redis, so the Redis specs can't be skipped" do
+      jobs = [workflow("ci").dig("jobs", "test"), workflow("release").dig("jobs", "check")]
+
+      jobs.each do |job|
+        tests = job["steps"].find { |step| step["run"] == "bundle exec rake" }
+
+        expect(job.dig("services", "redis", "image")).to start_with("redis:")
+        expect(tests["env"]).to eq("ZENMANAGE_TEST_REDIS_URL" => "redis://127.0.0.1:6379/0")
+      end
+    end
+  end
+
   describe "Dependabot" do
     let(:updates) do
       path = File.expand_path("../.github/dependabot.yml", __dir__)

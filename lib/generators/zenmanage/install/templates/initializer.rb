@@ -14,6 +14,9 @@ Zenmanage.configure do |config|
   # config.cache_backend = "filesystem"
   # config.cache_directory = Rails.root.join("tmp/cache/zenmanage").to_s
 
+  # Or Redis, shared by processes on several servers. Needs the redis gem in your Gemfile.
+  # config.cache = Zenmanage::Cache::RedisCache.new(url: ENV.fetch("REDIS_URL"))
+
   # config.enable_usage_reporting = true
 end
 
