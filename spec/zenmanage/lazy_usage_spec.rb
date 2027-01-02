@@ -81,12 +81,14 @@ RSpec.describe "Usage of the flags from FlagManager#all" do
 
   it "sends the report that single sends, as it was when all was called" do
     context = Zenmanage::Context.single("user", "u-1", name: "Ada")
+    context.add_attribute(Zenmanage::Attribute.new("country", ["CA"]))
     fallback = { "limits" => [1] }
     flags = manager.with_context(context).with_defaults(Zenmanage::DefaultsCollection.new("text" => fallback))
     flags.single("text")
     flag = text(flags)
 
     context.add_attribute(Zenmanage::Attribute.new("plan", ["pro"]))
+    context.attribute("country").values << "US"
     fallback["limits"] << 2
     flag.as_string
 

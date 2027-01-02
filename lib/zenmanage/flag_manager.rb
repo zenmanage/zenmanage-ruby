@@ -137,9 +137,10 @@ module Zenmanage
 
     # The app can change its context and its defaults before it reads a flag.
     def copy_of_context(context)
-      context && Context.new(
-        context.type, name: context.name, identifier: context.identifier, attributes: context.attributes
-      )
+      return if context.nil?
+
+      attributes = context.attributes.map { |attribute| Attribute.new(attribute.key, attribute.values.map(&:dup)) }
+      Context.new(context.type, name: context.name, identifier: context.identifier, attributes: attributes)
     end
 
     def copy_of_default(value)
