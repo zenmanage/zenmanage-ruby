@@ -262,13 +262,17 @@ Rules are used for `cache_ttl` seconds (3600 by default), then reloaded by the n
 reloads, the others keep using the rules they have. If a reload fails, the current rules stay in use and the SDK tries
 again 30 seconds later (sooner if your TTL is shorter).
 
+The cache keeps the rules for 30 days past the TTL. If your app restarts while the API is down, it uses those instead of
+your defaults. This needs a cache that outlives the process, such as `filesystem`.
+
 Reload now:
 
 ```ruby
 client.flags.refresh_rules
 ```
 
-`refresh_rules` raises `Zenmanage::FetchRulesError` if the rules can't be fetched, and keeps the ones it had.
+`refresh_rules` raises `Zenmanage::FetchRulesError` if the rules can't be fetched, and keeps the ones it had. The SDK then
+asks the API again 30 seconds later.
 
 ### Webhooks
 
