@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `Zenmanage::Cache::RedisCache` keeps the rules in Redis, so processes on several servers share them. Pass it a `url` or
+  your app's own `redis` client, and give it to `with_cache` or `config.cache`. It needs the `redis` gem, which you add to
+  your `Gemfile` yourself: the SDK still has no runtime dependencies. With a `url`, each wait for Redis stops after 2
+  seconds, which `timeout` changes. The cache key is the same as before. (ZEN-1063)
+
 ### Changed
 
 - A flag from `all` reports usage the first time its value is read, with the context and default from when `all` was

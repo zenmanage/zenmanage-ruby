@@ -13,7 +13,7 @@ evaluated inside your process, so checking a flag doesn't cost a network round t
 - Targeting by context, segment and attribute
 - Percentage rollouts
 - Defaults for when a flag, or the API, isn't there
-- Memory, filesystem or your own cache
+- Memory, filesystem, Redis or your own cache
 - Rails integration: controller and view helpers, an install generator and a webhook endpoint
 - No runtime dependencies
 
@@ -263,7 +263,7 @@ reloads, the others keep using the rules they have. If a reload fails, the curre
 again 30 seconds later (sooner if your TTL is shorter).
 
 The cache keeps the rules for 30 days past the TTL. If your app restarts while the API is down, it uses those instead of
-your defaults. This needs a cache that outlives the process, such as `filesystem`.
+your defaults. This needs a cache that outlives the process, such as `filesystem` or Redis.
 
 Reload now:
 
@@ -293,7 +293,7 @@ end
 ```
 
 A webhook reaches one process. With several (Puma workers, several hosts), the others pick the change up when their
-`cache_ttl` passes.
+`cache_ttl` passes. That is also so when they share a cache.
 
 To handle the request yourself, `Zenmanage::Webhook.verify_signature(body, signature_header, secret)` does the check.
 
@@ -350,6 +350,48 @@ Or from environment variables, with `Zenmanage::ConfigBuilder.from_environment.b
 | `filesystem` | Survives restarts and is shared by processes on one machine, such as Puma workers.             |
 | `null`       | Nothing is cached outside the client. Set `cache_ttl` to `0` to fetch the rules on every check. |
 
+#### Redis
+
+With a Redis, processes on several servers share the rules: one of them asks the API, and the others read what it saved.
+Add the `redis` gem to your `Gemfile`. The SDK doesn't install it.
+
+```ruby
+gem "redis"
+```
+
+```ruby
+cache = Zenmanage::Cache::RedisCache.new(url: ENV.fetch("REDIS_URL"))
+
+Zenmanage.configure { |config| config.cache = cache }
+# or, with the builder: .with_cache(cache)
+```
+
+To use a client your app already has, pass it as `redis:`. Set a time limit on it, because the SDK can't, and turn off the
+gem's retry, which doubles the wait:
+
+```ruby
+redis = Redis.new(url: ENV.fetch("REDIS_URL"), timeout: 2, reconnect_attempts: 0)
+cache = Zenmanage::Cache::RedisCache.new(redis: redis)
+```
+
+| Option       | What it does                                                                                            |
+|--------------|---------------------------------------------------------------------------------------------------------|
+| `url`        | The Redis to connect to, such as `redis://localhost:6379/0`. Use this or `redis`.                       |
+| `redis`      | Your own client.                                                                                        |
+| `key_prefix` | Goes in front of the key. None by default.                                                              |
+| `timeout`    | Seconds to wait for a connection, and for an answer. 2 by default. Only used with `url`.                |
+
+- If Redis is down, flags still work: the SDK logs a warning and asks the API. A load uses the cache up to three times, so
+  with a Redis that never answers, the load can wait three times the timeout.
+- Each environment has its own entry, `zenmanage_rules_v2_<hash>`, so several can share one Redis. The hash is made from
+  the API endpoint and the server key, and the key itself isn't in it.
+- An entry expires 30 days after its `cache_ttl`.
+- `cache.clear` deletes only the entries that cache object has read or written. It never empties your Redis.
+- A process keeps its rules in memory until its own `cache_ttl` passes. Rules another process saved reach it then, not at
+  once. For changes to arrive sooner, set a shorter `cache_ttl`: most loads then only read Redis.
+
+#### Your own store
+
 To use your own store, pass anything with `get(key)` and `set(key, value, ttl)`:
 
 ```ruby
@@ -394,6 +436,9 @@ bundle exec rspec                 # tests only, with a coverage report
 ruby script/release_check.rb      # build and check the gem without publishing
 bundle exec yard doc              # API docs
 ```
+
+The Redis specs are skipped unless `ZENMANAGE_TEST_REDIS_URL` is set, for example to `redis://127.0.0.1:6379/0`. In CI they
+always run.
 
 ## Contributing
 
