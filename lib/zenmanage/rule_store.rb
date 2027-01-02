@@ -68,9 +68,10 @@ module Zenmanage
       @last_error = nil
       # Set from the start of a refresh until a load works.
       @refresh_due = false
-      # The times of rules that were replaced with ones that seem older, because the clock was set
-      # back. The cache can still have them, when saving what replaced them failed.
-      @replaced_times = []
+      # The time in the cache entry that was last read or saved, as it is there, and that of the
+      # last entry that rules from the API have replaced.
+      @entry_time = nil
+      @replaced_entry_time = nil
       @warned_identifier_hash = false
       @mutex = Mutex.new
     end
@@ -142,10 +143,12 @@ module Zenmanage
       saved.asked_at.nil? || newer?(saved, @rules)
     end
 
-    # Whether another process asked for the saved rules later. Ones that this store has replaced
-    # are not newer, even if the clock was set back since.
+    # Whether another process asked later for the rules that were just read from the cache. When
+    # saving rules from the API failed, the cache still has the entry they replaced. It isn't newer,
+    # even if the clock was set back since.
     def newer?(saved, others)
-      saved.newer_than?(others) && !@replaced_times.include?(saved.asked_at)
+      was_replaced = @entry_time && @entry_time == @replaced_entry_time
+      saved.newer_than?(others) && (others.nil? || !was_replaced)
     end
 
     def record_failure(error)
@@ -169,17 +172,14 @@ module Zenmanage
     def load_from_api
       @logger.info("Fetching rules from API")
       asked_at = Time.now.to_f
+      entry_before = @entry_time
       data  = @api_client.get_rules
       rules = build_rules(data, "Failed to parse flag from API", asked_at)
 
-      remember_replaced(asked_at)
+      @replaced_entry_time = entry_before
       store(rules, @cache_ttl)
       save(data, rules)
       @logger.info("Rules loaded (#{@rules.flags.length} flags, TTL: #{@cache_ttl}s)")
-    end
-
-    def remember_replaced(asked_at)
-      @replaced_times = [*@replaced_times, @rules&.asked_at].compact.select { |time| time > asked_at }
     end
 
     # One assignment, so a reader never sees the flags of one file with the marker of another.
@@ -197,6 +197,7 @@ module Zenmanage
       if saved && newer?(saved.rules, rules)
         store(saved.rules, [saved.lifetime, 0].max)
       else
+        @replaced_entry_time = @entry_time
         write_cache(data, rules.asked_at)
       end
     end
@@ -210,6 +211,7 @@ module Zenmanage
       data = JSON.parse(cached)
       return nil unless data.is_a?(Hash) && data["flags"].is_a?(Array)
 
+      @entry_time = data[ASKED_AT_FIELD] || data[EXPIRES_AT_FIELD]
       asked_at = read_asked_at(data)
       SavedRules.new(build_rules(data, "Failed to parse flag", asked_at), remaining_lifetime(data, asked_at))
     rescue StandardError => e
@@ -244,6 +246,7 @@ module Zenmanage
     def write_cache(data, asked_at)
       entry = data.merge(EXPIRES_AT_FIELD => asked_at + @cache_ttl, ASKED_AT_FIELD => asked_at)
       @cache.set(@cache_key, JSON.generate(entry), @cache_ttl + KEEP_EXPIRED_SECONDS)
+      @entry_time = asked_at
     rescue StandardError => e
       @logger.warn("Failed to cache rules: #{e.message}")
     end

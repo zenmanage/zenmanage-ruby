@@ -334,6 +334,26 @@ RSpec.describe Zenmanage::RuleStore do
       expect(saved_key).to eq("new")
     end
 
+    [[[-2], false], [[-2, 3, -2], false], [[-2], true], [[-2, 0], true]].each do |hours, restarts|
+      it "keeps the newest rules after clock changes of #{hours} hours, restart: #{restarts}" do
+        answer("replaced")
+        store.flags
+        allow(cache).to receive(:set).and_raise(Zenmanage::CacheError, "disk full")
+        last = restarts ? new_store : store
+
+        hours.each_with_index do |change, index|
+          move_wall_clock(change * 3600)
+          pass(1)
+          answer("newest#{index}")
+          last.refresh!
+        end
+        down
+        pass(2 * 3600) # the replaced rules don't say that they are from the future any more
+
+        expect(last.flags.keys).to eq(["newest#{hours.length - 1}"])
+      end
+    end
+
     context "when the clock was set back and saving failed (ZEN-2792)" do
       before do
         answer("replaced")
